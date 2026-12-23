@@ -96,6 +96,7 @@ fun CalcNumberField(
     onUnitChange: ((UnitKey) -> Unit)? = null,
     unitContentDescription: String = "",
     unitTestTag: String = "",
+    onUnitPickerClick: (() -> Unit)? = null,
     suffixText: String? = null
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -194,7 +195,8 @@ fun CalcNumberField(
                     value = unitValue,
                     onChange = onUnitChange,
                     contentDescriptionText = unitContentDescription,
-                    testTag = unitTestTag
+                    testTag = unitTestTag,
+                    onExternalPickerClick = onUnitPickerClick
                 )
             } else if (suffixText != null) {
                 Text(

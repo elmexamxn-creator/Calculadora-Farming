@@ -1,32 +1,22 @@
 package com.example.ui
 
 import android.app.Application
+import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.example.data.CalculatorPreferencesRepository
-import com.example.domain.CalculatorEngine
 import com.example.model.CalculationEntry
 import com.example.model.CalculatorInputs
 import com.example.model.DEFAULT_OPACITY
-import com.example.model.EMPTY_INPUTS
 import com.example.model.EXAMPLE_INPUTS
-import com.example.model.MAX_HISTORY_SIZE
-import com.example.model.MIN_OPACITY
 import com.example.model.OverlayMode
 import com.example.model.OverlayPosition
-import com.example.model.PersistedOverlayState
 import com.example.model.UnitKey
 import com.example.model.ValidationError
-import com.example.model.ValidationResult
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.overlay.FloatingCalculatorService
+import com.example.overlay.OverlayStateStore
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import java.util.UUID
 
 data class CalculatorUiState(
-    val mode: OverlayMode = OverlayMode.OPEN,
+    val mode: OverlayMode = OverlayMode.BUBBLE,
     val inputs: CalculatorInputs = EXAMPLE_INPUTS,
     val resultText: String? = null,
     val summaryText: String? = null,
@@ -42,217 +32,91 @@ data class CalculatorUiState(
 
 class CalculatorViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = CalculatorPreferencesRepository(application.applicationContext)
-
-    private val initialSuccess = CalculatorEngine.computeOutput(EXAMPLE_INPUTS) as? ValidationResult.Success
-
-    private val _uiState = MutableStateFlow(
-        CalculatorUiState(
-            resultText = initialSuccess?.resultText,
-            summaryText = initialSuccess?.let {
-                CalculatorEngine.formatSummaryText(
-                    it.tropasDisplay,
-                    EXAMPLE_INPUTS.delantero,
-                    EXAMPLE_INPUTS.defensa,
-                    it.extraDisplay
-                )
-            }
-        )
-    )
-    val uiState: StateFlow<CalculatorUiState> = _uiState.asStateFlow()
-
     init {
-        viewModelScope.launch {
-            val savedHistory = repository.loadHistory()
-            val savedOverlay = repository.loadOverlayState()
-            _uiState.update { current ->
-                current.copy(
-                    history = savedHistory,
-                    opacity = savedOverlay.opacity,
-                    bubblePos = savedOverlay.bubblePos ?: current.bubblePos
-                )
-            }
+        OverlayStateStore.ensureInitialized(application.applicationContext)
+        refreshOverlayPermission()
+    }
+
+    val uiState: StateFlow<CalculatorUiState> = OverlayStateStore.uiState
+    val isServiceRunning: StateFlow<Boolean> = OverlayStateStore.isServiceRunning
+    val hasOverlayPermission: StateFlow<Boolean> = OverlayStateStore.hasOverlayPermission
+
+    fun refreshOverlayPermission() {
+        val granted = Settings.canDrawOverlays(getApplication())
+        OverlayStateStore.setHasOverlayPermission(granted)
+    }
+
+    fun startOverlay(mode: OverlayMode = OverlayMode.BUBBLE) {
+        val context = getApplication<Application>()
+        refreshOverlayPermission()
+        if (!Settings.canDrawOverlays(context)) return
+        FloatingCalculatorService.start(context, mode)
+    }
+
+    fun stopOverlay() {
+        FloatingCalculatorService.stop(getApplication())
+    }
+
+    fun toggleServiceBubble() {
+        if (isServiceRunning.value) {
+            stopOverlay()
+        } else {
+            startOverlay(OverlayMode.BUBBLE)
         }
     }
 
     fun setMode(mode: OverlayMode) {
-        _uiState.update { it.copy(mode = mode) }
+        OverlayStateStore.setMode(mode)
     }
 
     fun toggleTopAction() {
-        _uiState.update {
-            it.copy(mode = if (it.mode == OverlayMode.OPEN) OverlayMode.BUBBLE else OverlayMode.OPEN)
-        }
-    }
-
-    fun updateTropas(value: String) {
-        updateInputs { it.copy(tropas = value) }
-    }
-
-    fun updateTropasUnit(unit: UnitKey) {
-        updateInputs { it.copy(tropasUnit = unit) }
-    }
-
-    fun updateDelantero(value: String) {
-        updateInputs { it.copy(delantero = value) }
-    }
-
-    fun updateDefensa(value: String) {
-        updateInputs { it.copy(defensa = value) }
-    }
-
-    fun updateExtra(value: String) {
-        updateInputs { it.copy(extra = value) }
-    }
-
-    fun updateExtraUnit(unit: UnitKey) {
-        updateInputs { it.copy(extraUnit = unit) }
-    }
-
-    private fun updateInputs(transform: (CalculatorInputs) -> CalculatorInputs) {
-        _uiState.update { state ->
-            state.copy(
-                inputs = transform(state.inputs),
-                error = null
-            )
-        }
-    }
-
-    fun calculate(overrideInputs: CalculatorInputs? = null) {
-        val target = overrideInputs ?: _uiState.value.inputs
-        when (val outcome = CalculatorEngine.computeOutput(target)) {
-            is ValidationResult.Failure -> {
-                _uiState.update {
-                    it.copy(
-                        inputs = target,
-                        error = outcome.error,
-                        resultText = null,
-                        summaryText = null
-                    )
-                }
+        val context = getApplication<Application>()
+        if (!isServiceRunning.value) {
+            if (Settings.canDrawOverlays(context)) {
+                FloatingCalculatorService.start(context, OverlayMode.OPEN)
             }
-
-            is ValidationResult.Success -> {
-                val summary = CalculatorEngine.formatSummaryText(
-                    outcome.tropasDisplay,
-                    target.delantero,
-                    target.defensa,
-                    outcome.extraDisplay
-                )
-                val entry = CalculationEntry(
-                    id = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(5)}",
-                    tropasDisplay = outcome.tropasDisplay,
-                    delantero = "${target.delantero.trim()}%",
-                    defensa = "${target.defensa.trim()}%",
-                    extraDisplay = outcome.extraDisplay,
-                    resultText = outcome.resultText,
-                    inputs = target,
-                    createdAt = System.currentTimeMillis()
-                )
-                var updatedHistory: List<CalculationEntry> = emptyList()
-                _uiState.update { state ->
-                    updatedHistory = (listOf(entry) + state.history).take(MAX_HISTORY_SIZE)
-                    state.copy(
-                        inputs = target,
-                        error = null,
-                        resultText = outcome.resultText,
-                        summaryText = summary,
-                        history = updatedHistory
-                    )
-                }
-                viewModelScope.launch {
-                    repository.saveHistory(updatedHistory)
-                }
-            }
+            return
         }
+        val next = if (uiState.value.mode == OverlayMode.OPEN) {
+            OverlayMode.BUBBLE
+        } else {
+            OverlayMode.OPEN
+        }
+        OverlayStateStore.setMode(next)
     }
 
     fun applyPreset(preset: CalculatorInputs) {
-        _uiState.update { it.copy(mode = OverlayMode.OPEN) }
-        calculate(preset)
-    }
-
-    fun clear() {
-        _uiState.update {
-            it.copy(
-                inputs = EMPTY_INPUTS,
-                resultText = null,
-                summaryText = null,
-                error = null
-            )
+        OverlayStateStore.applyPreset(preset)
+        val context = getApplication<Application>()
+        if (Settings.canDrawOverlays(context) && !isServiceRunning.value) {
+            FloatingCalculatorService.start(context, OverlayMode.OPEN)
         }
-    }
-
-    fun toggleHistory() {
-        _uiState.update { it.copy(historyOpen = !it.historyOpen) }
-    }
-
-    fun loadHistoryEntry(entry: CalculationEntry) {
-        val summary = CalculatorEngine.formatSummaryText(
-            entry.tropasDisplay,
-            entry.inputs.delantero,
-            entry.inputs.defensa,
-            entry.extraDisplay
-        )
-        _uiState.update {
-            it.copy(
-                inputs = entry.inputs,
-                resultText = entry.resultText,
-                summaryText = summary,
-                error = null,
-                mode = OverlayMode.OPEN
-            )
-        }
-    }
-
-    fun clearHistory() {
-        _uiState.update { it.copy(history = emptyList()) }
-        viewModelScope.launch {
-            repository.saveHistory(emptyList())
-        }
-    }
-
-    fun toggleExpandedWidth() {
-        _uiState.update { it.copy(expandedWidth = !it.expandedWidth) }
     }
 
     fun updateOpacity(value: Float) {
-        val clamped = value.coerceIn(MIN_OPACITY, 1f)
-        _uiState.update { it.copy(opacity = clamped) }
-        persistOverlayState()
-    }
-
-    fun updateBubblePosition(pos: OverlayPosition, persist: Boolean = false) {
-        _uiState.update { it.copy(bubblePos = pos) }
-        if (persist) persistOverlayState()
-    }
-
-    fun updateWindowPosition(pos: OverlayPosition, persist: Boolean = false) {
-        _uiState.update { it.copy(windowPos = pos) }
-        if (persist) persistOverlayState()
+        OverlayStateStore.updateOpacity(value)
     }
 
     fun resetPositions() {
-        _uiState.update {
-            it.copy(
-                bubblePos = null,
-                windowPos = null,
-                resetPositionNonce = it.resetPositionNonce + 1
-            )
-        }
-        persistOverlayState()
+        OverlayStateStore.resetPositions()
     }
 
-    private fun persistOverlayState() {
-        val state = _uiState.value
-        viewModelScope.launch {
-            repository.saveOverlayState(
-                PersistedOverlayState(
-                    bubblePos = state.bubblePos,
-                    windowPos = state.windowPos,
-                    opacity = state.opacity
-                )
-            )
-        }
+    fun loadHistoryEntry(entry: CalculationEntry) {
+        OverlayStateStore.loadHistoryEntry(entry)
     }
+
+    fun clearHistory() {
+        OverlayStateStore.clearHistory()
+    }
+
+    fun updateTropas(value: String) = OverlayStateStore.updateTropas(value)
+    fun updateTropasUnit(unit: UnitKey) = OverlayStateStore.updateTropasUnit(unit)
+    fun updateDelantero(value: String) = OverlayStateStore.updateDelantero(value)
+    fun updateDefensa(value: String) = OverlayStateStore.updateDefensa(value)
+    fun updateExtra(value: String) = OverlayStateStore.updateExtra(value)
+    fun updateExtraUnit(unit: UnitKey) = OverlayStateStore.updateExtraUnit(unit)
+    fun calculate() = OverlayStateStore.calculate()
+    fun clear() = OverlayStateStore.clear()
+    fun toggleHistory() = OverlayStateStore.toggleHistory()
+    fun toggleExpandedWidth() = OverlayStateStore.toggleExpandedWidth()
 }

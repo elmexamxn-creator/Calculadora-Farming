@@ -1,5 +1,11 @@
-package com.example.ui.components
+package com.example.overlay
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,11 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,15 +37,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,143 +53,95 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.OverlayMode
-import com.example.model.OverlayPosition
+import com.example.model.UnitKey
 import com.example.ui.CalculatorUiState
+import com.example.ui.components.CalcNumberField
+import com.example.ui.components.CalculateButton
+import com.example.ui.components.CrossedSwordsIcon
+import com.example.ui.components.HistoryDrawer
+import com.example.ui.components.ResultActionRow
+import com.example.ui.components.ValidationErrorBanner
 import com.example.ui.theme.CalcColors
+import com.example.ui.theme.DmSansFontFamily
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
-private val BUBBLE_SIZE = 56.dp
-private val EDGE_MARGIN = 10.dp
+private enum class InlineUnitTarget {
+    NONE,
+    TROPAS,
+    EXTRA
+}
 
 @Composable
-fun FloatingCalculatorOverlay(
-    state: CalculatorUiState,
-    containerWidthPx: Int,
-    containerHeightPx: Int,
-    topSafePaddingPx: Int,
-    bottomSafePaddingPx: Int,
-    onModeChange: (OverlayMode) -> Unit,
-    onTropasChange: (String) -> Unit,
-    onTropasUnitChange: (com.example.model.UnitKey) -> Unit,
-    onDelanteroChange: (String) -> Unit,
-    onDefensaChange: (String) -> Unit,
-    onExtraChange: (String) -> Unit,
-    onExtraUnitChange: (com.example.model.UnitKey) -> Unit,
-    onCalculate: () -> Unit,
-    onClear: () -> Unit,
-    onToggleHistory: () -> Unit,
-    onLoadHistoryEntry: (com.example.model.CalculationEntry) -> Unit,
-    onClearHistory: () -> Unit,
-    onToggleExpand: () -> Unit,
-    onBubblePosCommit: (OverlayPosition) -> Unit,
-    onWindowPosCommit: (OverlayPosition) -> Unit
+fun SystemBubbleContent(
+    onTapOpen: () -> Unit,
+    onDragBy: (dx: Float, dy: Float) -> Unit,
+    onDragEnd: () -> Unit
 ) {
-    if (state.mode == OverlayMode.CLOSED || containerWidthPx <= 0 || containerHeightPx <= 0) {
-        return
-    }
-
-    val density = LocalDensity.current
-    val edgeMarginPx = with(density) { EDGE_MARGIN.toPx() }
-    val bubbleSizePx = with(density) { BUBBLE_SIZE.toPx() }
-    val headerTopOffsetPx = topSafePaddingPx + with(density) { 62.dp.toPx() }
-
-    if (state.mode == OverlayMode.BUBBLE) {
-        val defaultX = (containerWidthPx - bubbleSizePx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-        val defaultY = (containerHeightPx * 0.22f).coerceAtLeast(headerTopOffsetPx)
-
-        var bubbleX by remember { mutableFloatStateOf(state.bubblePos?.x ?: defaultX) }
-        var bubbleY by remember { mutableFloatStateOf(state.bubblePos?.y ?: defaultY) }
-
-        LaunchedEffect(state.resetPositionNonce) {
-            if (state.resetPositionNonce > 0) {
-                bubbleX = defaultX
-                bubbleY = defaultY
-            }
-        }
-
-        LaunchedEffect(state.bubblePos) {
-            state.bubblePos?.let {
-                bubbleX = it.x
-                bubbleY = it.y
-            }
-        }
-
-        val maxBubbleX = (containerWidthPx - bubbleSizePx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-        val maxBubbleY = (containerHeightPx - bottomSafePaddingPx - bubbleSizePx - edgeMarginPx)
-            .coerceAtLeast(topSafePaddingPx + edgeMarginPx)
-        val clampedX = bubbleX.coerceIn(edgeMarginPx, maxBubbleX)
-        val clampedY = bubbleY.coerceIn(topSafePaddingPx + edgeMarginPx, maxBubbleY)
-
-        val currentOnCommit by rememberUpdatedState(onBubblePosCommit)
-        val openBubbleCd = stringResource(R.string.calc_cd_open_bubble)
-
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(clampedX.roundToInt(), clampedY.roundToInt()) }
-                .size(BUBBLE_SIZE)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = CircleShape,
-                    ambientColor = CalcColors.AmberPrimary,
-                    spotColor = Color.Black
-                )
-                .clip(CircleShape)
-                .background(CalcColors.BubbleBg)
-                .border(2.dp, CalcColors.BorderAmberBubble, CircleShape)
-                .testTag("floating_bubble_button")
-                .semantics { contentDescription = openBubbleCd }
-                .pointerInput(containerWidthPx, containerHeightPx, topSafePaddingPx, bottomSafePaddingPx) {
-                    detectDragGestures(
-                        onDragEnd = {
-                            currentOnCommit(
-                                OverlayPosition(
-                                    x = bubbleX.coerceIn(edgeMarginPx, maxBubbleX),
-                                    y = bubbleY.coerceIn(topSafePaddingPx + edgeMarginPx, maxBubbleY)
-                                )
-                            )
-                        }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        bubbleX = (bubbleX + dragAmount.x).coerceIn(edgeMarginPx, maxBubbleX)
-                        bubbleY = (bubbleY + dragAmount.y).coerceIn(
-                            topSafePaddingPx + edgeMarginPx,
-                            maxBubbleY
-                        )
-                    }
-                }
-                .clickable { onModeChange(OverlayMode.OPEN) },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Calculate,
-                contentDescription = null,
-                tint = CalcColors.AmberGold,
-                modifier = Modifier.size(26.dp)
+    val openBubbleCd = stringResource(R.string.calc_cd_open_bubble)
+    Box(
+        modifier = Modifier
+            .padding(4.dp)
+            .size(56.dp)
+            .shadow(
+                elevation = 10.dp,
+                shape = CircleShape,
+                ambientColor = CalcColors.AmberPrimary,
+                spotColor = Color.Black
             )
-        }
-        return
+            .clip(CircleShape)
+            .background(CalcColors.BubbleBg)
+            .border(2.dp, CalcColors.BorderAmberBubble, CircleShape)
+            .semantics { contentDescription = openBubbleCd }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = { onDragEnd() },
+                    onDragCancel = { onDragEnd() }
+                ) { change, dragAmount ->
+                    change.consume()
+                    onDragBy(dragAmount.x, dragAmount.y)
+                }
+            }
+            .clickable(onClick = onTapOpen),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Calculate,
+            contentDescription = null,
+            tint = CalcColors.AmberGold,
+            modifier = Modifier.size(26.dp)
+        )
     }
+}
 
-    // OPEN floating calculator window
-    val clipboard = LocalClipboardManager.current
+@Composable
+fun SystemCalculatorWindowContent(
+    state: CalculatorUiState,
+    windowWidthDp: Dp,
+    maxHeightDp: Dp,
+    onHeaderDragBy: (dx: Float, dy: Float) -> Unit,
+    onHeaderDragEnd: () -> Unit,
+    onMinimize: () -> Unit,
+    onClose: () -> Unit,
+    onToggleExpand: () -> Unit,
+    onCopyResult: (String) -> Unit
+) {
     val focusManager = LocalFocusManager.current
     var copied by remember { mutableStateOf(false) }
+    var activeUnitPicker by remember { mutableStateOf(InlineUnitTarget.NONE) }
 
     LaunchedEffect(copied) {
         if (copied) {
@@ -196,64 +150,22 @@ fun FloatingCalculatorOverlay(
         }
     }
 
-    val maxWindowWidthPx = (containerWidthPx - edgeMarginPx * 2f).coerceAtLeast(240f)
-    val preferredWidthPx = if (state.expandedWidth) {
-        maxWindowWidthPx
-    } else {
-        minOf(with(density) { 960.dp.toPx() }, maxWindowWidthPx)
-    }
-    val targetWidthDp = with(density) { preferredWidthPx.toDp() }
-    val useHorizontalRow = targetWidthDp >= 640.dp
-
-    var windowHeightPx by remember { mutableIntStateOf(0) }
-    val defaultWinX = ((containerWidthPx - preferredWidthPx) / 2f).coerceAtLeast(edgeMarginPx)
-    val defaultWinY = headerTopOffsetPx
-
-    var winX by remember { mutableFloatStateOf(state.windowPos?.x ?: defaultWinX) }
-    var winY by remember { mutableFloatStateOf(state.windowPos?.y ?: defaultWinY) }
-
-    LaunchedEffect(state.resetPositionNonce) {
-        if (state.resetPositionNonce > 0) {
-            winX = defaultWinX
-            winY = defaultWinY
-        }
-    }
-
-    LaunchedEffect(state.expandedWidth, containerWidthPx) {
-        if (state.expandedWidth) {
-            winX = edgeMarginPx
-        }
-    }
-
-    val maxWinX = (containerWidthPx - preferredWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-    val maxWinY = (containerHeightPx - bottomSafePaddingPx - windowHeightPx - edgeMarginPx)
-        .coerceAtLeast(topSafePaddingPx + edgeMarginPx)
-    val clampedWinX = winX.coerceIn(edgeMarginPx, maxWinX)
-    val clampedWinY = winY.coerceIn(topSafePaddingPx + edgeMarginPx, maxWinY)
-
-    val maxHeightDp = with(density) {
-        (containerHeightPx - topSafePaddingPx - bottomSafePaddingPx - edgeMarginPx * 2f)
-            .coerceAtLeast(240f)
-            .toDp()
-    }
-
+    val useHorizontalRow = windowWidthDp >= 640.dp
     val windowShape = RoundedCornerShape(16.dp)
-    val currentOnWinCommit by rememberUpdatedState(onWindowPosCommit)
 
     val triggerCalculate = {
         focusManager.clearFocus()
-        onCalculate()
+        activeUnitPicker = InlineUnitTarget.NONE
+        OverlayStateStore.calculate()
     }
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(clampedWinX.roundToInt(), clampedWinY.roundToInt()) }
-            .width(targetWidthDp)
+            .width(windowWidthDp)
             .heightIn(max = maxHeightDp)
-            .onSizeChanged { windowHeightPx = it.height }
             .alpha(state.opacity)
             .shadow(
-                elevation = 24.dp,
+                elevation = 20.dp,
                 shape = windowShape,
                 ambientColor = CalcColors.OrangeFocus,
                 spotColor = Color.Black
@@ -261,53 +173,32 @@ fun FloatingCalculatorOverlay(
             .clip(windowShape)
             .background(CalcColors.OverlayBg)
             .border(1.dp, CalcColors.BorderAmberWindow, windowShape)
-            .testTag("floating_calculator_window")
+            .testTag("system_floating_window")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
         ) {
-            // Top warm amber hairline glow + draggable header
+            // Draggable header with top warm amber hairline
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0x1FF59E0B),
-                                Color.Transparent
-                            )
+                            colors = listOf(Color(0x1FF59E0B), Color.Transparent)
                         )
                     )
-                    .pointerInput(
-                        containerWidthPx,
-                        containerHeightPx,
-                        preferredWidthPx,
-                        windowHeightPx,
-                        topSafePaddingPx,
-                        bottomSafePaddingPx
-                    ) {
+                    .pointerInput(Unit) {
                         detectDragGestures(
-                            onDragEnd = {
-                                currentOnWinCommit(
-                                    OverlayPosition(
-                                        x = winX.coerceIn(edgeMarginPx, maxWinX),
-                                        y = winY.coerceIn(topSafePaddingPx + edgeMarginPx, maxWinY)
-                                    )
-                                )
-                            }
+                            onDragEnd = { onHeaderDragEnd() },
+                            onDragCancel = { onHeaderDragEnd() }
                         ) { change, dragAmount ->
                             change.consume()
-                            winX = (winX + dragAmount.x).coerceIn(edgeMarginPx, maxWinX)
-                            winY = (winY + dragAmount.y).coerceIn(
-                                topSafePaddingPx + edgeMarginPx,
-                                maxWinY
-                            )
+                            onHeaderDragBy(dragAmount.x, dragAmount.y)
                         }
                     }
             ) {
-                // Top-edge amber gradient hairline
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -328,7 +219,6 @@ fun FloatingCalculatorOverlay(
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp)
                 ) {
-                    // Centered drag pill
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
@@ -395,10 +285,7 @@ fun FloatingCalculatorOverlay(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { onModeChange(OverlayMode.BUBBLE) },
-                                modifier = Modifier.testTag("minimize_bubble_button")
-                            ) {
+                            IconButton(onClick = onMinimize) {
                                 Icon(
                                     imageVector = Icons.Rounded.Remove,
                                     contentDescription = stringResource(R.string.calc_cd_minimize),
@@ -407,10 +294,7 @@ fun FloatingCalculatorOverlay(
                                 )
                             }
 
-                            IconButton(
-                                onClick = { onModeChange(OverlayMode.CLOSED) },
-                                modifier = Modifier.testTag("close_calculator_button")
-                            ) {
+                            IconButton(onClick = onClose) {
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
@@ -428,10 +312,7 @@ fun FloatingCalculatorOverlay(
                                 }
                             }
 
-                            IconButton(
-                                onClick = onToggleExpand,
-                                modifier = Modifier.testTag("expand_width_button")
-                            ) {
+                            IconButton(onClick = onToggleExpand) {
                                 Icon(
                                     imageVector = if (state.expandedWidth) {
                                         Icons.Rounded.CloseFullscreen
@@ -456,7 +337,7 @@ fun FloatingCalculatorOverlay(
 
             HorizontalDivider(color = CalcColors.DividerSubtle, thickness = 1.dp)
 
-            // Row 1: 4 fields + golden-orange Calcular button
+            // Inputs section
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -472,24 +353,31 @@ fun FloatingCalculatorOverlay(
                             label = stringResource(R.string.field_tropas),
                             icon = Icons.Rounded.Groups,
                             value = state.inputs.tropas,
-                            onValueChange = onTropasChange,
+                            onValueChange = OverlayStateStore::updateTropas,
                             placeholder = stringResource(R.string.placeholder_tropas),
-                            testTag = "input_tropas",
+                            testTag = "overlay_input_tropas",
                             imeAction = ImeAction.Next,
                             onImeAction = triggerCalculate,
                             unitValue = state.inputs.tropasUnit,
-                            onUnitChange = onTropasUnitChange,
+                            onUnitChange = OverlayStateStore::updateTropasUnit,
                             unitContentDescription = stringResource(R.string.calc_cd_tropas_unit),
-                            unitTestTag = "unit_tropas",
+                            unitTestTag = "overlay_unit_tropas",
+                            onUnitPickerClick = {
+                                activeUnitPicker = if (activeUnitPicker == InlineUnitTarget.TROPAS) {
+                                    InlineUnitTarget.NONE
+                                } else {
+                                    InlineUnitTarget.TROPAS
+                                }
+                            },
                             modifier = Modifier.weight(1.18f)
                         )
                         CalcNumberField(
                             label = stringResource(R.string.field_delantero),
                             icon = CrossedSwordsIcon,
                             value = state.inputs.delantero,
-                            onValueChange = onDelanteroChange,
+                            onValueChange = OverlayStateStore::updateDelantero,
                             placeholder = stringResource(R.string.placeholder_delantero),
-                            testTag = "input_delantero",
+                            testTag = "overlay_input_delantero",
                             imeAction = ImeAction.Next,
                             onImeAction = triggerCalculate,
                             suffixText = "%",
@@ -499,9 +387,9 @@ fun FloatingCalculatorOverlay(
                             label = stringResource(R.string.field_defensa),
                             icon = Icons.Rounded.Shield,
                             value = state.inputs.defensa,
-                            onValueChange = onDefensaChange,
+                            onValueChange = OverlayStateStore::updateDefensa,
                             placeholder = stringResource(R.string.placeholder_defensa),
-                            testTag = "input_defensa",
+                            testTag = "overlay_input_defensa",
                             imeAction = ImeAction.Next,
                             onImeAction = triggerCalculate,
                             suffixText = "%",
@@ -511,15 +399,22 @@ fun FloatingCalculatorOverlay(
                             label = stringResource(R.string.field_extra),
                             icon = Icons.Rounded.AutoAwesome,
                             value = state.inputs.extra,
-                            onValueChange = onExtraChange,
+                            onValueChange = OverlayStateStore::updateExtra,
                             placeholder = stringResource(R.string.placeholder_extra),
-                            testTag = "input_extra",
+                            testTag = "overlay_input_extra",
                             imeAction = ImeAction.Done,
                             onImeAction = triggerCalculate,
                             unitValue = state.inputs.extraUnit,
-                            onUnitChange = onExtraUnitChange,
+                            onUnitChange = OverlayStateStore::updateExtraUnit,
                             unitContentDescription = stringResource(R.string.calc_cd_extra_unit),
-                            unitTestTag = "unit_extra",
+                            unitTestTag = "overlay_unit_extra",
+                            onUnitPickerClick = {
+                                activeUnitPicker = if (activeUnitPicker == InlineUnitTarget.EXTRA) {
+                                    InlineUnitTarget.NONE
+                                } else {
+                                    InlineUnitTarget.EXTRA
+                                }
+                            },
                             modifier = Modifier.weight(1.15f)
                         )
                         CalculateButton(onClick = triggerCalculate)
@@ -534,24 +429,31 @@ fun FloatingCalculatorOverlay(
                                 label = stringResource(R.string.field_tropas),
                                 icon = Icons.Rounded.Groups,
                                 value = state.inputs.tropas,
-                                onValueChange = onTropasChange,
+                                onValueChange = OverlayStateStore::updateTropas,
                                 placeholder = stringResource(R.string.placeholder_tropas),
-                                testTag = "input_tropas",
+                                testTag = "overlay_input_tropas",
                                 imeAction = ImeAction.Next,
                                 onImeAction = triggerCalculate,
                                 unitValue = state.inputs.tropasUnit,
-                                onUnitChange = onTropasUnitChange,
+                                onUnitChange = OverlayStateStore::updateTropasUnit,
                                 unitContentDescription = stringResource(R.string.calc_cd_tropas_unit),
-                                unitTestTag = "unit_tropas",
+                                unitTestTag = "overlay_unit_tropas",
+                                onUnitPickerClick = {
+                                    activeUnitPicker = if (activeUnitPicker == InlineUnitTarget.TROPAS) {
+                                        InlineUnitTarget.NONE
+                                    } else {
+                                        InlineUnitTarget.TROPAS
+                                    }
+                                },
                                 modifier = Modifier.weight(1f)
                             )
                             CalcNumberField(
                                 label = stringResource(R.string.field_delantero),
                                 icon = CrossedSwordsIcon,
                                 value = state.inputs.delantero,
-                                onValueChange = onDelanteroChange,
+                                onValueChange = OverlayStateStore::updateDelantero,
                                 placeholder = stringResource(R.string.placeholder_delantero),
-                                testTag = "input_delantero",
+                                testTag = "overlay_input_delantero",
                                 imeAction = ImeAction.Next,
                                 onImeAction = triggerCalculate,
                                 suffixText = "%",
@@ -566,9 +468,9 @@ fun FloatingCalculatorOverlay(
                                 label = stringResource(R.string.field_defensa),
                                 icon = Icons.Rounded.Shield,
                                 value = state.inputs.defensa,
-                                onValueChange = onDefensaChange,
+                                onValueChange = OverlayStateStore::updateDefensa,
                                 placeholder = stringResource(R.string.placeholder_defensa),
-                                testTag = "input_defensa",
+                                testTag = "overlay_input_defensa",
                                 imeAction = ImeAction.Next,
                                 onImeAction = triggerCalculate,
                                 suffixText = "%",
@@ -578,15 +480,22 @@ fun FloatingCalculatorOverlay(
                                 label = stringResource(R.string.field_extra),
                                 icon = Icons.Rounded.AutoAwesome,
                                 value = state.inputs.extra,
-                                onValueChange = onExtraChange,
+                                onValueChange = OverlayStateStore::updateExtra,
                                 placeholder = stringResource(R.string.placeholder_extra),
-                                testTag = "input_extra",
+                                testTag = "overlay_input_extra",
                                 imeAction = ImeAction.Done,
                                 onImeAction = triggerCalculate,
                                 unitValue = state.inputs.extraUnit,
-                                onUnitChange = onExtraUnitChange,
+                                onUnitChange = OverlayStateStore::updateExtraUnit,
                                 unitContentDescription = stringResource(R.string.calc_cd_extra_unit),
-                                unitTestTag = "unit_extra",
+                                unitTestTag = "overlay_unit_extra",
+                                onUnitPickerClick = {
+                                    activeUnitPicker = if (activeUnitPicker == InlineUnitTarget.EXTRA) {
+                                        InlineUnitTarget.NONE
+                                    } else {
+                                        InlineUnitTarget.EXTRA
+                                    }
+                                },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -597,12 +506,77 @@ fun FloatingCalculatorOverlay(
                     }
                 }
 
+                // Inline unit selector bar — avoids separate child Popup windows inside SYSTEM_ALERT_WINDOW
+                AnimatedVisibility(
+                    visible = activeUnitPicker != InlineUnitTarget.NONE,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    val isTropas = activeUnitPicker == InlineUnitTarget.TROPAS
+                    val selectedUnit = if (isTropas) state.inputs.tropasUnit else state.inputs.extraUnit
+                    val pickerLabel = stringResource(
+                        if (isTropas) R.string.calc_cd_tropas_unit else R.string.calc_cd_extra_unit
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CalcColors.HistoryBg)
+                            .border(1.dp, CalcColors.BorderAmberDropdown, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = pickerLabel,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = CalcColors.TextZinc300
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            UnitKey.entries.forEach { unit ->
+                                val selected = unit == selectedUnit
+                                Surface(
+                                    onClick = {
+                                        if (isTropas) {
+                                            OverlayStateStore.updateTropasUnit(unit)
+                                        } else {
+                                            OverlayStateStore.updateExtraUnit(unit)
+                                        }
+                                        activeUnitPicker = InlineUnitTarget.NONE
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) CalcColors.AmberPrimary else CalcColors.DropdownBottom,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) CalcColors.AmberGold else CalcColors.BorderAmberDropdown
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = unit.code,
+                                            color = if (selected) CalcColors.TextDark else CalcColors.AmberMid,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 state.error?.let { ValidationErrorBanner(it) }
             }
 
             HorizontalDivider(color = CalcColors.DividerSubtle, thickness = 1.dp)
 
-            // Row 2: Result left + action buttons right
             ResultActionRow(
                 resultText = state.resultText,
                 summaryText = state.summaryText,
@@ -610,20 +584,25 @@ fun FloatingCalculatorOverlay(
                 historyOpen = state.historyOpen,
                 onCopy = {
                     state.resultText?.let { value ->
-                        clipboard.setText(AnnotatedString(value))
+                        onCopyResult(value)
                         copied = true
                     }
                 },
-                onClear = onClear,
-                onToggleHistory = onToggleHistory
+                onClear = {
+                    activeUnitPicker = InlineUnitTarget.NONE
+                    OverlayStateStore.clear()
+                },
+                onToggleHistory = OverlayStateStore::toggleHistory
             )
 
-            // Expandable history drawer
             HistoryDrawer(
                 visible = state.historyOpen,
                 history = state.history,
-                onLoadEntry = onLoadHistoryEntry,
-                onClearHistory = onClearHistory
+                onLoadEntry = { entry ->
+                    activeUnitPicker = InlineUnitTarget.NONE
+                    OverlayStateStore.loadHistoryEntry(entry)
+                },
+                onClearHistory = OverlayStateStore::clearHistory
             )
         }
     }

@@ -44,7 +44,8 @@ fun UnitDropdown(
     onChange: (UnitKey) -> Unit,
     contentDescriptionText: String,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onExternalPickerClick: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
@@ -56,7 +57,13 @@ fun UnitDropdown(
                 .testTag(testTag)
                 .semantics { contentDescription = "$contentDescriptionText: ${value.code}" }
                 .clip(shape)
-                .clickable { expanded = true }
+                .clickable {
+                    if (onExternalPickerClick != null) {
+                        onExternalPickerClick()
+                    } else {
+                        expanded = true
+                    }
+                }
                 .padding(horizontal = 4.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -91,32 +98,34 @@ fun UnitDropdown(
             }
         }
 
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = CalcColors.DropdownMenuBg,
-            modifier = Modifier.border(
-                width = 1.dp,
-                color = CalcColors.BorderAmberDropdown,
-                shape = RoundedCornerShape(8.dp)
-            )
-        ) {
-            UnitKey.entries.forEach { unit ->
-                val isSelected = unit == value
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = unit.code,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) CalcColors.AmberGold else CalcColors.TextZinc100
-                        )
-                    },
-                    onClick = {
-                        onChange(unit)
-                        expanded = false
-                    },
-                    modifier = Modifier.testTag("${testTag}_option_${unit.code}")
+        if (onExternalPickerClick == null) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = CalcColors.DropdownMenuBg,
+                modifier = Modifier.border(
+                    width = 1.dp,
+                    color = CalcColors.BorderAmberDropdown,
+                    shape = RoundedCornerShape(8.dp)
                 )
+            ) {
+                UnitKey.entries.forEach { unit ->
+                    val isSelected = unit == value
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = unit.code,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) CalcColors.AmberGold else CalcColors.TextZinc100
+                            )
+                        },
+                        onClick = {
+                            onChange(unit)
+                            expanded = false
+                        },
+                        modifier = Modifier.testTag("${testTag}_option_${unit.code}")
+                    )
+                }
             }
         }
     }

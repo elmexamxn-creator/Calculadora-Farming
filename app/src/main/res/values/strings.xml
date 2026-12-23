@@ -1,17 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CalcFlotante</string>
-    <string name="header_minimize_bubble">Minimizar a burbuja</string>
-    <string name="header_open_calc">Abrir calculadora</string>
+    <string name="header_minimize_bubble">Minimizar</string>
+    <string name="header_open_calc">Abrir barra</string>
+    <string name="header_start_overlay">Iniciar</string>
 
-    <string name="workspace_title">Barra flotante horizontal</string>
-    <string name="workspace_description">Arrastra el encabezado para moverla sobre la pantalla, usa el botón de expandir para ajustarla al ancho completo o minimízala a burbuja cuando no la necesites.</string>
-    <string name="action_show_bubble">Mostrar burbuja</string>
-    <string name="action_show_bar">Mostrar barra</string>
+    <string name="workspace_title">Ventana flotante sobre otras apps</string>
+    <string name="workspace_description">Activa el permiso para mostrar CalcFlotante encima de otras aplicaciones o juegos. Arrastra la burbuja o el encabezado de la barra para moverla libremente.</string>
+
+    <string name="permission_section_title">Permiso de superposición</string>
+    <string name="permission_granted">Permiso concedido</string>
+    <string name="permission_denied">Permiso requerido</string>
+    <string name="action_request_overlay_permission">Mostrar sobre otras aplicaciones</string>
+    <string name="action_manage_overlay_permission">Gestionar permiso</string>
+
+    <string name="service_section_title">Burbuja en segundo plano</string>
+    <string name="service_status_running">Activa sobre otras apps</string>
+    <string name="service_status_stopped">Detenida</string>
+    <string name="action_start_bubble">Iniciar burbuja flotante</string>
+    <string name="action_stop_bubble">Detener burbuja flotante</string>
+
+    <string name="action_show_bubble">Minimizar a burbuja</string>
+    <string name="action_show_bar">Abrir barra</string>
     <string name="action_preset_569m">Probar 569M</string>
     <string name="action_preset_5g">Probar 5G</string>
     <string name="action_center">Centrar</string>
     <string name="opacity_label">Opacidad de la barra</string>
+
+    <string name="notif_channel_name">CalcFlotante en segundo plano</string>
+    <string name="notif_channel_desc">Mantiene activa la burbuja y la calculadora flotante sobre otras aplicaciones.</string>
+    <string name="notif_title">CalcFlotante activa</string>
+    <string name="notif_text">La burbuja flotante está visible sobre otras apps.</string>
+    <string name="notif_action_stop">Detener</string>
 
     <string name="units_title">Unidades disponibles</string>
     <string name="unit_u_label">Unidades</string>
@@ -20,7 +40,7 @@
     <string name="unit_g_label">Mil millones</string>
     <string name="unit_t_label">Billones</string>
 
-    <string name="footer_overlay_note">La calculadora flota como una ventana superpuesta dentro de la app sin requerir el permiso sensible SYSTEM_ALERT_WINDOW.</string>
+    <string name="footer_overlay_note">Esta app utiliza el permiso SYSTEM_ALERT_WINDOW y un servicio en primer plano para mantener la calculadora flotando sobre otras aplicaciones.</string>
 
     <string name="calc_title">Calculadora de Tropas</string>
     <string name="calc_subtitle">Potencia y daño</string>
