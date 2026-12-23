@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CalcFlotante</string>
+    <string name="header_minimize_bubble">Minimizar a burbuja</string>
+    <string name="header_open_calc">Abrir calculadora</string>
+
+    <string name="workspace_title">Barra flotante horizontal</string>
+    <string name="workspace_description">Arrastra el encabezado para moverla sobre la pantalla, usa el botón de expandir para ajustarla al ancho completo o minimízala a burbuja cuando no la necesites.</string>
+    <string name="action_show_bubble">Mostrar burbuja</string>
+    <string name="action_show_bar">Mostrar barra</string>
+    <string name="action_preset_569m">Probar 569M</string>
+    <string name="action_preset_5g">Probar 5G</string>
+    <string name="action_center">Centrar</string>
+    <string name="opacity_label">Opacidad de la barra</string>
+
+    <string name="units_title">Unidades disponibles</string>
+    <string name="unit_u_label">Unidades</string>
+    <string name="unit_k_label">Miles</string>
+    <string name="unit_m_label">Millones</string>
+    <string name="unit_g_label">Mil millones</string>
+    <string name="unit_t_label">Billones</string>
+
+    <string name="footer_overlay_note">La calculadora flota como una ventana superpuesta dentro de la app sin requerir el permiso sensible SYSTEM_ALERT_WINDOW.</string>
+
+    <string name="calc_title">Calculadora de Tropas</string>
+    <string name="calc_subtitle">Potencia y daño</string>
+    <string name="calc_cd_open_bubble">Abrir calculadora de tropas</string>
+    <string name="calc_cd_minimize">Minimizar a burbuja</string>
+    <string name="calc_cd_close">Cerrar calculadora</string>
+    <string name="calc_cd_expand">Expandir ancho</string>
+    <string name="calc_cd_contract">Contraer ancho</string>
+    <string name="calc_cd_tropas_unit">Unidad de Tropas</string>
+    <string name="calc_cd_extra_unit">Unidad de Extra</string>
+
+    <string name="field_tropas">Tropas</string>
+    <string name="field_delantero">Delantero %</string>
+    <string name="field_defensa">Defensa %</string>
+    <string name="field_extra">Extra</string>
+    <string name="placeholder_tropas">569</string>
+    <string name="placeholder_delantero">225</string>
+    <string name="placeholder_defensa">238</string>
+    <string name="placeholder_extra">50</string>
+    <string name="action_calculate">Calcular</string>
+
+    <string name="result_label">Resultado</string>
+    <string name="result_empty">—</string>
+    <string name="result_empty_hint">Ingresa datos y pulsa Calcular</string>
+    <string name="action_copy">Copiar</string>
+    <string name="action_copied">Copiado</string>
+    <string name="action_clear">Limpiar</string>
+    <string name="action_history">Historial</string>
+
+    <string name="history_recent_count">Cálculos recientes (%1$d)</string>
+    <string name="history_clear">Borrar</string>
+    <string name="history_empty">Aún no hay cálculos guardados.</string>
+
+    <string name="error_tropas_range">Ingresa Tropas entre 1 y 999.</string>
+    <string name="error_delantero_invalid">Ingresa un porcentaje válido en Delantero.</string>
+    <string name="error_defensa_invalid">Ingresa un porcentaje válido en Defensa.</string>
+    <string name="error_extra_range">Extra debe estar entre 1 y 999 (o vacío).</string>
+    <string name="error_extra_fraction">Extra debe ser entre 1 y 999 (o dejarse vacío).</string>
+    <string name="error_defensa_factor">El valor de Defensa no es válido.</string>
+    <string name="summary_format">%1$s tropas · %2$s%% Del. · %3$s%% Def.</string>
+    <string name="summary_extra_suffix"> · +%1$s</string>
+    <string name="clipboard_label">Resultado CalcFlotante</string>
+</resources>

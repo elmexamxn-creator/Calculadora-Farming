@@ -1,0 +1,1 @@
+# Keep application classes clean

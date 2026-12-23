@@ -1,0 +1,537 @@
+package com.example.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.model.EXAMPLE_INPUTS
+import com.example.model.EXAMPLE_INPUTS_ALT
+import com.example.model.MIN_OPACITY
+import com.example.model.OverlayMode
+import com.example.model.UnitKey
+import com.example.ui.components.FloatingCalculatorOverlay
+import com.example.ui.theme.CalcColors
+import com.example.ui.theme.DmSansFontFamily
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import kotlin.math.roundToInt
+
+@Composable
+fun CalcFlotanteScreen(viewModel: CalculatorViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+
+    val statusBarInsets = WindowInsets.statusBars.asPaddingValues()
+    val navBarInsets = WindowInsets.navigationBars.asPaddingValues()
+    val topSafeDp = statusBarInsets.calculateTopPadding()
+    val bottomSafeDp = navBarInsets.calculateBottomPadding()
+    val topSafePx = with(density) { topSafeDp.roundToPx() }
+    val bottomSafePx = with(density) { bottomSafeDp.roundToPx() }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CalcColors.CanvasBg)
+            .drawBehind {
+                val step = 24.dp.toPx()
+                val dotRadius = 1.dp.toPx()
+                val dotColor = Color(0x0EFFFFFF)
+                var x = step / 2f
+                while (x < size.width) {
+                    var y = step / 2f
+                    while (y < size.height) {
+                        drawCircle(
+                            color = dotColor,
+                            radius = dotRadius,
+                            center = Offset(x, y)
+                        )
+                        y += step
+                    }
+                    x += step
+                }
+            }
+    ) {
+        val isWideScreen = maxWidth >= 680.dp
+        val containerWidthPx = with(density) { maxWidth.roundToPx() }
+        val containerHeightPx = with(density) { maxHeight.roundToPx() }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Slim sticky top header
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CalcColors.CanvasBg.copy(alpha = 0.92f))
+                    .padding(top = topSafeDp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 1024.dp)
+                        .align(Alignment.Center)
+                        .height(54.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        color = CalcColors.AmberPrimary,
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        maxLines = 1
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CalcColors.AmberPrimary)
+                            .testTag("header_toggle_overlay_button")
+                            .clickable(onClick = viewModel::toggleTopAction)
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (state.mode == OverlayMode.OPEN) {
+                                    R.string.header_minimize_bubble
+                                } else {
+                                    R.string.header_open_calc
+                                }
+                            ),
+                            color = CalcColors.TextDark,
+                            fontFamily = DmSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                HorizontalDivider(
+                    color = CalcColors.BorderOrangeHeader,
+                    thickness = 1.dp,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+
+            // Quiet workspace pushed below the default horizontal floating bar
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = if (isWideScreen) 310.dp else 430.dp,
+                        bottom = bottomSafeDp + 24.dp
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (isWideScreen) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 1024.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        ControlsCard(
+                            state = state,
+                            onShowClick = {
+                                viewModel.setMode(
+                                    if (state.mode == OverlayMode.CLOSED) {
+                                        OverlayMode.BUBBLE
+                                    } else {
+                                        OverlayMode.OPEN
+                                    }
+                                )
+                            },
+                            onPreset569M = { viewModel.applyPreset(EXAMPLE_INPUTS) },
+                            onPreset5G = { viewModel.applyPreset(EXAMPLE_INPUTS_ALT) },
+                            onResetPositions = viewModel::resetPositions,
+                            onOpacityChange = viewModel::updateOpacity,
+                            modifier = Modifier.weight(7f)
+                        )
+                        UnitsReferenceCard(modifier = Modifier.weight(5f))
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        ControlsCard(
+                            state = state,
+                            onShowClick = {
+                                viewModel.setMode(
+                                    if (state.mode == OverlayMode.CLOSED) {
+                                        OverlayMode.BUBBLE
+                                    } else {
+                                        OverlayMode.OPEN
+                                    }
+                                )
+                            },
+                            onPreset569M = { viewModel.applyPreset(EXAMPLE_INPUTS) },
+                            onPreset5G = { viewModel.applyPreset(EXAMPLE_INPUTS_ALT) },
+                            onResetPositions = viewModel::resetPositions,
+                            onOpacityChange = viewModel::updateOpacity,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        UnitsReferenceCard(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = stringResource(R.string.footer_overlay_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CalcColors.TextZinc500,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = if (isWideScreen) 1024.dp else 600.dp)
+                        .padding(horizontal = 4.dp)
+                )
+            }
+        }
+
+        // Draggable floating calculator window or bubble layered above workspace
+        FloatingCalculatorOverlay(
+            state = state,
+            containerWidthPx = containerWidthPx,
+            containerHeightPx = containerHeightPx,
+            topSafePaddingPx = topSafePx,
+            bottomSafePaddingPx = bottomSafePx,
+            onModeChange = viewModel::setMode,
+            onTropasChange = viewModel::updateTropas,
+            onTropasUnitChange = viewModel::updateTropasUnit,
+            onDelanteroChange = viewModel::updateDelantero,
+            onDefensaChange = viewModel::updateDefensa,
+            onExtraChange = viewModel::updateExtra,
+            onExtraUnitChange = viewModel::updateExtraUnit,
+            onCalculate = { viewModel.calculate() },
+            onClear = viewModel::clear,
+            onToggleHistory = viewModel::toggleHistory,
+            onLoadHistoryEntry = viewModel::loadHistoryEntry,
+            onClearHistory = viewModel::clearHistory,
+            onToggleExpand = viewModel::toggleExpandedWidth,
+            onBubblePosCommit = { viewModel.updateBubblePosition(it, persist = true) },
+            onWindowPosCommit = { viewModel.updateWindowPosition(it, persist = true) }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ControlsCard(
+    state: CalculatorUiState,
+    onShowClick: () -> Unit,
+    onPreset569M: () -> Unit,
+    onPreset5G: () -> Unit,
+    onResetPositions: () -> Unit,
+    onOpacityChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(CalcColors.CardBg)
+            .border(1.dp, CalcColors.BorderOrangeSubtle, shape)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.workspace_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = CalcColors.TextZinc100
+            )
+            Text(
+                text = stringResource(R.string.workspace_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = CalcColors.TextZinc400
+            )
+        }
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                onClick = onShowClick,
+                shape = RoundedCornerShape(8.dp),
+                color = CalcColors.AmberPrimary,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("control_show_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Calculate,
+                        contentDescription = null,
+                        tint = CalcColors.TextDark,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(
+                            if (state.mode == OverlayMode.CLOSED) {
+                                R.string.action_show_bubble
+                            } else {
+                                R.string.action_show_bar
+                            }
+                        ),
+                        color = CalcColors.TextDark,
+                        fontFamily = DmSansFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            PresetChip(
+                label = stringResource(R.string.action_preset_569m),
+                onClick = onPreset569M,
+                testTag = "preset_569m_button"
+            )
+
+            PresetChip(
+                label = stringResource(R.string.action_preset_5g),
+                onClick = onPreset5G,
+                testTag = "preset_5g_button"
+            )
+
+            Surface(
+                onClick = onResetPositions,
+                shape = RoundedCornerShape(8.dp),
+                color = CalcColors.ControlSecondaryBg,
+                border = BorderStroke(1.dp, CalcColors.BorderZinc),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("center_overlay_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Explore,
+                        contentDescription = null,
+                        tint = CalcColors.TextZinc300,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.action_center),
+                        color = CalcColors.TextZinc300,
+                        fontFamily = DmSansFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            HorizontalDivider(color = CalcColors.DividerSubtle, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.opacity_label),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = CalcColors.TextZinc300
+                )
+                Text(
+                    text = "${(state.opacity * 100f).roundToInt()}%",
+                    color = CalcColors.AmberPrimary,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Slider(
+                value = state.opacity,
+                onValueChange = onOpacityChange,
+                valueRange = MIN_OPACITY..1f,
+                colors = SliderDefaults.colors(
+                    thumbColor = CalcColors.AmberPrimary,
+                    activeTrackColor = CalcColors.AmberPrimary,
+                    inactiveTrackColor = CalcColors.BorderZinc
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("opacity_slider")
+            )
+        }
+    }
+}
+
+@Composable
+private fun PresetChip(
+    label: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = CalcColors.ControlSecondaryBg,
+        border = BorderStroke(1.dp, CalcColors.BorderOrangePreset),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = CalcColors.AmberLight,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                color = CalcColors.AmberLight,
+                fontFamily = DmSansFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnitsReferenceCard(modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    val unitLabelRes = mapOf(
+        UnitKey.U to R.string.unit_u_label,
+        UnitKey.K to R.string.unit_k_label,
+        UnitKey.M to R.string.unit_m_label,
+        UnitKey.G to R.string.unit_g_label,
+        UnitKey.T to R.string.unit_t_label
+    )
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(CalcColors.CardBg)
+            .border(1.dp, CalcColors.BorderOrangeSubtle, shape)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.units_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = CalcColors.AmberPrimary
+        )
+
+        Column {
+            UnitKey.entries.forEachIndexed { index, unit ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = unit.code,
+                            color = CalcColors.AmberPrimary,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.width(20.dp)
+                        )
+                        Text(
+                            text = stringResource(unitLabelRes.getValue(unit)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CalcColors.TextZinc300,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = unit.valueText,
+                        color = CalcColors.TextZinc400,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
+                if (index < UnitKey.entries.lastIndex) {
+                    HorizontalDivider(color = CalcColors.DividerSubtle, thickness = 1.dp)
+                }
+            }
+        }
+    }
+}
