@@ -226,15 +226,15 @@ class FloatingCalculatorService : Service() {
                 val uiState by OverlayStateStore.uiState.collectAsState()
                 val screen = getScreenMetrics()
                 val density = resources.displayMetrics.density
-                val edgeMarginPx = (10f * density)
+                val edgeMarginPx = (6f * density)
                 val maxWindowWidthPx = (screen.width - edgeMarginPx * 2f).coerceAtLeast(240f)
                 val targetWidthPx = if (uiState.expandedWidth) {
                     maxWindowWidthPx
                 } else {
                     minOf(960f * density, maxWindowWidthPx)
                 }
-                val maxWindowHeightDp = ((screen.height - 96f * density) / density)
-                    .coerceAtLeast(260f)
+                val maxWindowHeightDp = ((screen.height - 64f * density) / density)
+                    .coerceAtLeast(180f)
                     .dp
 
                 CalcFlotanteTheme {
@@ -334,7 +334,7 @@ class FloatingCalculatorService : Service() {
         val state = OverlayStateStore.uiState.value
         val screen = getScreenMetrics()
         val density = resources.displayMetrics.density
-        val edgeMarginPx = (10f * density).roundToInt()
+        val edgeMarginPx = (6f * density).roundToInt()
         val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -345,7 +345,7 @@ class FloatingCalculatorService : Service() {
         if (mode == OverlayMode.BUBBLE) {
             val bubbleSizePx = (64f * density).roundToInt()
             val defaultX = (screen.width - bubbleSizePx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-            val defaultY = (screen.height * 0.22f).roundToInt().coerceAtLeast((72f * density).roundToInt())
+            val defaultY = (screen.height * 0.22f).roundToInt().coerceAtLeast((56f * density).roundToInt())
             val saved = if (!ignoreSavedPos) state.bubblePos else null
             val maxX = (screen.width - bubbleSizePx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
             val maxY = (screen.height - bubbleSizePx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
@@ -373,10 +373,10 @@ class FloatingCalculatorService : Service() {
             minOf((960f * density).roundToInt(), maxWindowWidthPx)
         }
         val defaultX = ((screen.width - targetWidthPx) / 2).coerceAtLeast(edgeMarginPx)
-        val defaultY = (76f * density).roundToInt()
+        val defaultY = (48f * density).roundToInt()
         val saved = if (!ignoreSavedPos && !expanded) state.windowPos else null
         val maxX = (screen.width - targetWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-        val maxY = (screen.height - (200f * density).roundToInt()).coerceAtLeast(edgeMarginPx)
+        val maxY = (screen.height - (140f * density).roundToInt()).coerceAtLeast(edgeMarginPx)
         val posX = if (expanded) edgeMarginPx else (saved?.x?.roundToInt() ?: defaultX).coerceIn(edgeMarginPx, maxX)
         val posY = (saved?.y?.roundToInt() ?: defaultY).coerceIn(edgeMarginPx, maxY)
 
@@ -399,9 +399,9 @@ class FloatingCalculatorService : Service() {
         val params = currentParams ?: return
         val screen = getScreenMetrics()
         val density = resources.displayMetrics.density
-        val edgeMargin = (10f * density)
+        val edgeMargin = (6f * density)
         val viewWidth = if (view.width > 0) view.width.toFloat() else (if (isBubble) 64f * density else 300f * density)
-        val viewHeight = if (view.height > 0) view.height.toFloat() else (if (isBubble) 64f * density else 240f * density)
+        val viewHeight = if (view.height > 0) view.height.toFloat() else (if (isBubble) 64f * density else 160f * density)
         val maxX = (screen.width - viewWidth - edgeMargin).coerceAtLeast(edgeMargin)
         val maxY = (screen.height - viewHeight - edgeMargin).coerceAtLeast(edgeMargin)
 
