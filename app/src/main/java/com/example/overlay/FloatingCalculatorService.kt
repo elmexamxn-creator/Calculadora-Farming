@@ -36,6 +36,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.MainActivity
 import com.example.R
+import com.example.data.FirebaseSocialManager
 import com.example.model.BASE_OVERLAY_WIDTH_DP
 import com.example.model.MAX_WINDOW_SCALE
 import com.example.model.MIN_WINDOW_SCALE
@@ -175,6 +176,7 @@ class FloatingCalculatorService : Service() {
     override fun onCreate() {
         super.onCreate()
         OverlayStateStore.ensureInitialized(applicationContext)
+        FirebaseSocialManager.attachConsumer(applicationContext)
         windowManager = getSystemService(WindowManager::class.java)
         clipboardManager = getSystemService(ClipboardManager::class.java)
         inputMethodManager = getSystemService(InputMethodManager::class.java)
@@ -241,6 +243,7 @@ class FloatingCalculatorService : Service() {
     override fun onDestroy() {
         isCornerResizing = false
         hideKeyboardAndReleaseFocus()
+        FirebaseSocialManager.detachConsumer()
         OverlayStateStore.setServiceRunning(false)
         serviceScope.cancel()
         detachOverlayView()
@@ -329,6 +332,7 @@ class FloatingCalculatorService : Service() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val uiState by OverlayStateStore.uiState.collectAsState()
+                val socialState by FirebaseSocialManager.socialState.collectAsState()
                 val liveScale by liveScaleState
                 val isWindowFocusable by isInputFocusableState
                 val clearFocusNonce by clearFocusNonceState
@@ -353,6 +357,7 @@ class FloatingCalculatorService : Service() {
                 CalcFlotanteTheme {
                     if (uiState.mode == OverlayMode.BUBBLE) {
                         SystemBubbleContent(
+                            unreadCount = socialState.pendingMessages.size,
                             onTapOpen = { OverlayStateStore.setMode(OverlayMode.OPEN) },
                             onDragBy = { dx, dy -> dragOverlayBy(dx, dy, isBubble = true) },
                             onDragEnd = { commitOverlayPosition(isBubble = true) }
@@ -360,6 +365,7 @@ class FloatingCalculatorService : Service() {
                     } else if (uiState.mode == OverlayMode.OPEN) {
                         SystemCalculatorWindowContent(
                             state = uiState,
+                            socialState = socialState,
                             baseWidthDp = baseWidthDp,
                             maxHeightDp = maxWindowHeightDp,
                             effectiveScale = effectiveScale,
@@ -394,6 +400,18 @@ class FloatingCalculatorService : Service() {
                                     value
                                 )
                                 clipboardManager.setPrimaryClip(clip)
+                            },
+                            onSendToCompanion = { companion ->
+                                FirebaseSocialManager.sendResultToCompanion(
+                                    companion = companion,
+                                    resultText = uiState.resultText
+                                )
+                            },
+                            onClearSendFeedback = {
+                                FirebaseSocialManager.clearOverlaySendFeedback()
+                            },
+                            onDismissIncoming = { messageId ->
+                                FirebaseSocialManager.dismissIncomingMessage(messageId)
                             }
                         )
                     }

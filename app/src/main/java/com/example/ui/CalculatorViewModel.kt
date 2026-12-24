@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
+import com.example.data.FirebaseSocialManager
 import com.example.model.CalculationEntry
 import com.example.model.CalculatorInputs
 import com.example.model.DEFAULT_OPACITY
@@ -10,6 +11,7 @@ import com.example.model.EXAMPLE_INPUTS
 import com.example.model.OverlayMode
 import com.example.model.OverlayPosition
 import com.example.model.SCALE_MEDIUM
+import com.example.model.SocialUiState
 import com.example.model.UnitKey
 import com.example.model.ValidationError
 import com.example.overlay.FloatingCalculatorService
@@ -36,13 +38,21 @@ data class CalculatorUiState(
 class CalculatorViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
-        OverlayStateStore.ensureInitialized(application.applicationContext)
+        val appCtx = application.applicationContext
+        OverlayStateStore.ensureInitialized(appCtx)
+        FirebaseSocialManager.attachConsumer(appCtx)
         refreshOverlayPermission()
+    }
+
+    override fun onCleared() {
+        FirebaseSocialManager.detachConsumer()
+        super.onCleared()
     }
 
     val uiState: StateFlow<CalculatorUiState> = OverlayStateStore.uiState
     val isServiceRunning: StateFlow<Boolean> = OverlayStateStore.isServiceRunning
     val hasOverlayPermission: StateFlow<Boolean> = OverlayStateStore.hasOverlayPermission
+    val socialState: StateFlow<SocialUiState> = FirebaseSocialManager.socialState
 
     fun refreshOverlayPermission() {
         val granted = Settings.canDrawOverlays(getApplication())
@@ -122,4 +132,14 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     fun clear() = OverlayStateStore.clear()
     fun toggleHistory() = OverlayStateStore.toggleHistory()
     fun toggleExpandedWidth() = OverlayStateStore.toggleExpandedWidth()
+
+    // Private peer-to-peer sharing actions
+    fun retrySocialAuth() = FirebaseSocialManager.retryAuth()
+    fun registerSocialProfile(name: String) = FirebaseSocialManager.registerProfile(name)
+    fun addCompanionByCode(code: String) = FirebaseSocialManager.addCompanionByCode(code)
+    fun removeCompanion(code: String) = FirebaseSocialManager.removeCompanion(code)
+    fun clearCompanionMessages() = FirebaseSocialManager.clearCompanionMessages()
+    fun setVibrationEnabled(enabled: Boolean) = FirebaseSocialManager.setVibrationEnabled(enabled)
+    fun dismissIncomingMessage(messageId: String) =
+        FirebaseSocialManager.dismissIncomingMessage(messageId)
 }

@@ -82,6 +82,7 @@ import com.example.model.EXAMPLE_INPUTS_ALT
 import com.example.model.MIN_OPACITY
 import com.example.model.OverlayMode
 import com.example.model.UnitKey
+import com.example.ui.components.SocialShareCard
 import com.example.ui.theme.CalcColors
 import com.example.ui.theme.DmSansFontFamily
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -93,6 +94,7 @@ fun CalcFlotanteScreen(viewModel: CalculatorViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isServiceRunning by viewModel.isServiceRunning.collectAsStateWithLifecycle()
     val hasOverlayPermission by viewModel.hasOverlayPermission.collectAsStateWithLifecycle()
+    val socialState by viewModel.socialState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -299,8 +301,24 @@ fun CalcFlotanteScreen(viewModel: CalculatorViewModel) {
                             onOpacityChange = viewModel::updateOpacity,
                             modifier = Modifier.weight(7f)
                         )
-                        UnitsReferenceCard(modifier = Modifier.weight(5f))
+                        SocialShareCard(
+                            socialState = socialState,
+                            onRetryAuth = viewModel::retrySocialAuth,
+                            onRegisterName = viewModel::registerSocialProfile,
+                            onAddCompanion = viewModel::addCompanionByCode,
+                            onRemoveCompanion = viewModel::removeCompanion,
+                            onClearCompanionMessages = viewModel::clearCompanionMessages,
+                            onVibrationChange = viewModel::setVibrationEnabled,
+                            onDismissIncoming = viewModel::dismissIncomingMessage,
+                            modifier = Modifier.weight(5f)
+                        )
                     }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    UnitsReferenceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 1024.dp)
+                    )
                 } else {
                     Column(
                         modifier = Modifier
@@ -319,6 +337,17 @@ fun CalcFlotanteScreen(viewModel: CalculatorViewModel) {
                             onPreset5G = { onPresetClick(EXAMPLE_INPUTS_ALT) },
                             onResetPositions = viewModel::resetPositions,
                             onOpacityChange = viewModel::updateOpacity,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        SocialShareCard(
+                            socialState = socialState,
+                            onRetryAuth = viewModel::retrySocialAuth,
+                            onRegisterName = viewModel::registerSocialProfile,
+                            onAddCompanion = viewModel::addCompanionByCode,
+                            onRemoveCompanion = viewModel::removeCompanion,
+                            onClearCompanionMessages = viewModel::clearCompanionMessages,
+                            onVibrationChange = viewModel::setVibrationEnabled,
+                            onDismissIncoming = viewModel::dismissIncomingMessage,
                             modifier = Modifier.fillMaxWidth()
                         )
                         UnitsReferenceCard(modifier = Modifier.fillMaxWidth())

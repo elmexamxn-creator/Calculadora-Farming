@@ -48,9 +48,11 @@ import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MarkEmailUnread
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -102,6 +104,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.model.CompanionEntry
+import com.example.model.SocialUiState
 import com.example.model.UnitKey
 import com.example.ui.CalculatorUiState
 import com.example.ui.components.CrossedSwordsIcon
@@ -130,6 +134,7 @@ private enum class InputFieldId {
 
 @Composable
 fun SystemBubbleContent(
+    unreadCount: Int = 0,
     onTapOpen: () -> Unit,
     onDragBy: (dx: Float, dy: Float) -> Unit,
     onDragEnd: () -> Unit
@@ -139,15 +144,6 @@ fun SystemBubbleContent(
         modifier = Modifier
             .padding(4.dp)
             .size(56.dp)
-            .shadow(
-                elevation = 10.dp,
-                shape = CircleShape,
-                ambientColor = CalcColors.AmberPrimary,
-                spotColor = Color.Black
-            )
-            .clip(CircleShape)
-            .background(CalcColors.BubbleBg)
-            .border(2.dp, CalcColors.BorderAmberBubble, CircleShape)
             .semantics { contentDescription = openBubbleCd }
             .pointerInput(Unit) {
                 detectDragGestures(
@@ -158,21 +154,58 @@ fun SystemBubbleContent(
                     onDragBy(dragAmount.x, dragAmount.y)
                 }
             }
-            .clickable(onClick = onTapOpen),
-        contentAlignment = Alignment.Center
+            .clickable(onClick = onTapOpen)
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Calculate,
-            contentDescription = null,
-            tint = CalcColors.AmberGold,
-            modifier = Modifier.size(26.dp)
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .shadow(
+                    elevation = 10.dp,
+                    shape = CircleShape,
+                    ambientColor = CalcColors.AmberPrimary,
+                    spotColor = Color.Black
+                )
+                .clip(CircleShape)
+                .background(CalcColors.BubbleBg)
+                .border(2.dp, CalcColors.BorderAmberBubble, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Calculate,
+                contentDescription = null,
+                tint = CalcColors.AmberGold,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+
+        if (unreadCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFEF4444))
+                    .border(1.5.dp, CalcColors.BubbleBg, CircleShape)
+                    .testTag("bubble_unread_badge"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (unreadCount > 9) "9+" else unreadCount.toString(),
+                    color = Color.White,
+                    fontFamily = DmSansFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
 @Composable
 fun SystemCalculatorWindowContent(
     state: CalculatorUiState,
+    socialState: SocialUiState,
     baseWidthDp: Dp,
     maxHeightDp: Dp,
     effectiveScale: Float,
@@ -191,7 +224,10 @@ fun SystemCalculatorWindowContent(
     onToggleExpand: () -> Unit,
     onResizePinchBy: (zoomFactor: Float) -> Unit,
     onResizeEnd: () -> Unit,
-    onCopyResult: (String) -> Unit
+    onCopyResult: (String) -> Unit,
+    onSendToCompanion: (CompanionEntry) -> Unit,
+    onClearSendFeedback: () -> Unit,
+    onDismissIncoming: (String) -> Unit
 ) {
     val baseDensity = LocalDensity.current
     val safeScale = effectiveScale.coerceAtLeast(0.5f)
@@ -217,6 +253,7 @@ fun SystemCalculatorWindowContent(
         val keyboardController = LocalSoftwareKeyboardController.current
         var copied by remember { mutableStateOf(false) }
         var activeUnitPicker by remember { mutableStateOf(InlineUnitTarget.NONE) }
+        var sendPickerOpen by remember { mutableStateOf(false) }
         var pendingFocusField by remember { mutableStateOf(InputFieldId.NONE) }
 
         val tropasFocus = remember { FocusRequester() }
@@ -228,6 +265,13 @@ fun SystemCalculatorWindowContent(
             if (copied) {
                 delay(1600)
                 copied = false
+            }
+        }
+
+        LaunchedEffect(socialState.overlaySendFeedback?.nonce) {
+            if (socialState.overlaySendFeedback != null) {
+                delay(2600)
+                onClearSendFeedback()
             }
         }
 
@@ -488,6 +532,91 @@ fun SystemCalculatorWindowContent(
 
                 HorizontalDivider(color = CalcColors.DividerSubtle, thickness = 1.dp)
 
+                // Compact incoming message banner (only visible when a private result arrived)
+                socialState.activeIncomingMessage?.let { incoming ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xE6261A06))
+                            .border(
+                                width = 1.dp,
+                                color = CalcColors.AmberGold.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(0.dp)
+                            )
+                            .padding(horizontal = horizontalPadding, vertical = 3.dp)
+                            .testTag("overlay_incoming_banner"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MarkEmailUnread,
+                            contentDescription = null,
+                            tint = CalcColors.AmberGold,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.social_incoming_format,
+                                incoming.de,
+                                incoming.resultado
+                            ),
+                            color = CalcColors.TextWhite,
+                            fontFamily = DmSansFontFamily,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            onClick = {
+                                onCopyResult(incoming.resultado)
+                                onDismissIncoming(incoming.id)
+                            },
+                            shape = RoundedCornerShape(4.dp),
+                            color = CalcColors.AmberPrimary,
+                            modifier = Modifier
+                                .height(19.dp)
+                                .testTag("overlay_incoming_copy_button")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.action_copy),
+                                    color = CalcColors.TextDark,
+                                    fontFamily = DmSansFontFamily,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = { onDismissIncoming(incoming.id) },
+                            shape = RoundedCornerShape(4.dp),
+                            color = CalcColors.CopyButtonBg,
+                            border = BorderStroke(1.dp, CalcColors.BorderCopy),
+                            modifier = Modifier
+                                .height(19.dp)
+                                .testTag("overlay_incoming_close_button")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Cerrar",
+                                    color = CalcColors.TextZinc200,
+                                    fontFamily = DmSansFontFamily,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // ROW 1: Tight horizontal inputs row with right-aligned numbers hugging unit/`%`
                 Column(
                     modifier = Modifier
@@ -654,11 +783,13 @@ fun SystemCalculatorWindowContent(
 
                 HorizontalDivider(color = CalcColors.DividerSubtle, thickness = 1.dp)
 
-                // ROW 2: Resultado tightly paired next to Copiar / Limpiar / Historial > (zero middle void)
+                // ROW 2: Resultado tightly paired next to Copiar / Enviar / Limpiar / Historial >
                 CompactResultActionRow(
                     resultText = state.resultText,
                     summaryText = state.summaryText,
                     copied = copied,
+                    canSend = state.resultText != null && !socialState.isSending,
+                    sendPickerOpen = sendPickerOpen,
                     historyOpen = state.historyOpen,
                     horizontalPadding = horizontalPadding,
                     onCopy = {
@@ -668,16 +799,143 @@ fun SystemCalculatorWindowContent(
                             copied = true
                         }
                     },
+                    onToggleSend = {
+                        releaseFocusAndKeyboard()
+                        activeUnitPicker = InlineUnitTarget.NONE
+                        sendPickerOpen = !sendPickerOpen
+                    },
                     onClear = {
                         releaseFocusAndKeyboard()
                         activeUnitPicker = InlineUnitTarget.NONE
+                        sendPickerOpen = false
                         OverlayStateStore.clear()
                     },
                     onToggleHistory = {
                         releaseFocusAndKeyboard()
+                        sendPickerOpen = false
                         OverlayStateStore.toggleHistory()
                     }
                 )
+
+                // Inline quick companion selector — zero child Popup windows inside SYSTEM_ALERT_WINDOW
+                AnimatedVisibility(
+                    visible = sendPickerOpen,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    val lastComp = socialState.lastCompanion
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = horizontalPadding, end = 18.dp, bottom = 4.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(CalcColors.HistoryBg)
+                            .border(1.dp, CalcColors.BorderAmberDropdown, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (socialState.companions.isEmpty()) {
+                                    stringResource(R.string.social_no_companions_overlay)
+                                } else {
+                                    stringResource(R.string.social_send_to_title)
+                                },
+                                color = CalcColors.TextZinc300,
+                                fontFamily = DmSansFontFamily,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.calc_cd_close),
+                                tint = CalcColors.TextZinc400,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clickable { sendPickerOpen = false }
+                            )
+                        }
+
+                        if (socialState.companions.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Show last used companion first highlighted for instant 1-tap repeat send
+                                val ordered = if (lastComp != null) {
+                                    listOf(lastComp) + socialState.companions.filterNot {
+                                        it.codigo == lastComp.codigo
+                                    }
+                                } else {
+                                    socialState.companions
+                                }
+                                ordered.forEach { comp ->
+                                    val isLast = comp.codigo == socialState.lastCompanionCode
+                                    Surface(
+                                        onClick = {
+                                            sendPickerOpen = false
+                                            onSendToCompanion(comp)
+                                        },
+                                        shape = RoundedCornerShape(5.dp),
+                                        color = if (isLast) CalcColors.AmberPrimary else CalcColors.DropdownBottom,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isLast) CalcColors.AmberGold else CalcColors.BorderAmberDropdown
+                                        ),
+                                        modifier = Modifier
+                                            .height(22.dp)
+                                            .testTag("overlay_send_to_${comp.codigo}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Send,
+                                                contentDescription = null,
+                                                tint = if (isLast) CalcColors.TextDark else CalcColors.AmberGold,
+                                                modifier = Modifier.size(10.dp)
+                                            )
+                                            Text(
+                                                text = comp.nombre,
+                                                color = if (isLast) CalcColors.TextDark else CalcColors.AmberLight,
+                                                fontFamily = DmSansFontFamily,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Tiny inline send confirmation / offline error toast
+                socialState.overlaySendFeedback?.let { feedback ->
+                    Text(
+                        text = feedback.text,
+                        color = if (feedback.isError) CalcColors.ClearText else CalcColors.AmberLight,
+                        fontFamily = DmSansFontFamily,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = horizontalPadding, end = 20.dp, bottom = 3.dp)
+                            .testTag("overlay_send_feedback_text")
+                    )
+                }
 
                 // Expandable history drawer directly below Row 2
                 HistoryDrawer(
@@ -1043,9 +1301,12 @@ private fun CompactResultActionRow(
     resultText: String?,
     summaryText: String?,
     copied: Boolean,
+    canSend: Boolean,
+    sendPickerOpen: Boolean,
     historyOpen: Boolean,
     horizontalPadding: Dp,
     onCopy: () -> Unit,
+    onToggleSend: () -> Unit,
     onClear: () -> Unit,
     onToggleHistory: () -> Unit
 ) {
@@ -1065,7 +1326,7 @@ private fun CompactResultActionRow(
                 bottom = 5.dp
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Left: Resultado + value + summary stacked tightly (no weight push!)
         Column(
@@ -1115,21 +1376,21 @@ private fun CompactResultActionRow(
             )
         }
 
-        // Right: Copiar + Limpiar + Historial > sitting directly next to Resultado
+        // Right: Copiar + Enviar + Limpiar + Historial > sitting directly next to Resultado
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            val btnHeight = 24.dp
-            val btnFontSize = 9.sp
-            val btnIconSize = 11.dp
-            val btnPadH = 5.dp
+            val btnHeight = 23.dp
+            val btnFontSize = 8.5.sp
+            val btnIconSize = 10.dp
+            val btnPadH = 4.dp
 
             Surface(
                 onClick = onCopy,
                 enabled = resultText != null,
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(5.dp),
                 color = if (resultText != null) {
                     CalcColors.CopyButtonBg
                 } else {
@@ -1143,7 +1404,7 @@ private fun CompactResultActionRow(
                 Row(
                     modifier = Modifier.padding(horizontal = btnPadH),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Icon(
                         imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
@@ -1164,8 +1425,56 @@ private fun CompactResultActionRow(
             }
 
             Surface(
+                onClick = onToggleSend,
+                enabled = canSend,
+                shape = RoundedCornerShape(5.dp),
+                color = when {
+                    sendPickerOpen -> CalcColors.AmberPrimary
+                    canSend -> CalcColors.IconBoxTop
+                    else -> CalcColors.IconBoxTop.copy(alpha = 0.4f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (canSend) CalcColors.BorderAmberDropdown else CalcColors.BorderZinc
+                ),
+                modifier = Modifier
+                    .height(btnHeight)
+                    .testTag("overlay_send_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = btnPadH),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Send,
+                        contentDescription = null,
+                        tint = when {
+                            sendPickerOpen -> CalcColors.TextDark
+                            canSend -> CalcColors.AmberGold
+                            else -> CalcColors.TextZinc500
+                        },
+                        modifier = Modifier.size(btnIconSize)
+                    )
+                    Text(
+                        text = stringResource(R.string.action_send),
+                        color = when {
+                            sendPickerOpen -> CalcColors.TextDark
+                            canSend -> CalcColors.AmberLight
+                            else -> CalcColors.TextZinc500
+                        },
+                        fontFamily = DmSansFontFamily,
+                        fontSize = btnFontSize,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            Surface(
                 onClick = onClear,
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(5.dp),
                 color = CalcColors.ClearButtonBg,
                 border = BorderStroke(1.dp, CalcColors.BorderClear),
                 modifier = Modifier
@@ -1175,7 +1484,7 @@ private fun CompactResultActionRow(
                 Row(
                     modifier = Modifier.padding(horizontal = btnPadH),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CleaningServices,
@@ -1198,10 +1507,10 @@ private fun CompactResultActionRow(
             Row(
                 modifier = Modifier
                     .height(btnHeight)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(5.dp))
                     .testTag("overlay_history_toggle_button")
                     .clickable(onClick = onToggleHistory)
-                    .padding(horizontal = 3.dp),
+                    .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(1.dp)
             ) {

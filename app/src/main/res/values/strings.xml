@@ -86,4 +86,28 @@
     <string name="summary_format">%1$s tropas · %2$s%% Del. · %3$s%% Def.</string>
     <string name="summary_extra_suffix"> · +%1$s</string>
     <string name="clipboard_label">Resultado CalcFlotante</string>
+
+    <string name="action_send">Enviar</string>
+    <string name="social_section_title">Envío privado</string>
+    <string name="social_my_code_btn">Mi código</string>
+    <string name="social_code_copied">Código copiado</string>
+    <string name="social_share_code_text">Mi código de CalcFlotante: %1$s</string>
+    <string name="social_cd_copy_code">Copiar mi código</string>
+    <string name="social_cd_share_code">Compartir mi código</string>
+    <string name="social_uninstall_warning">Si desinstalas la app perderás tu código y tendrás que crear uno nuevo y volver a compartirlo.</string>
+    <string name="social_setup_title">Configura tu nombre de juego</string>
+    <string name="social_setup_subtitle">Se usa una sola vez para generar tu código privado único.</string>
+    <string name="social_name_hint">Ejemplo: Juan</string>
+    <string name="social_create_code_btn">Crear mi código</string>
+    <string name="social_add_companion_btn">Compañero</string>
+    <string name="social_companion_code_hint">Ejemplo: PEDRO-7390</string>
+    <string name="social_add_btn">Agregar</string>
+    <string name="social_companions_empty">Aún no agregas compañeros. Pide su código y agrégalo aquí.</string>
+    <string name="social_last_used_badge">Último</string>
+    <string name="social_cd_delete_companion">Eliminar compañero</string>
+    <string name="social_vibration_label">Vibrar al recibir resultado</string>
+    <string name="social_incoming_format">%1$s te envió: %2$s</string>
+    <string name="social_no_companions_overlay">Agrega un compañero en la app</string>
+    <string name="social_send_to_title">Enviar a:</string>
+    <string name="social_retry_auth">Reintentar</string>
 </resources>
