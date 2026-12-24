@@ -9,12 +9,17 @@ import com.example.model.DEFAULT_OPACITY
 import com.example.model.EMPTY_INPUTS
 import com.example.model.EXAMPLE_INPUTS
 import com.example.model.MAX_HISTORY_SIZE
+import com.example.model.MAX_WINDOW_SCALE
 import com.example.model.MIN_OPACITY
+import com.example.model.MIN_WINDOW_SCALE
 import com.example.model.OverlayMode
 import com.example.model.OverlayPosition
 import com.example.model.PersistedOverlayState
+import com.example.model.SCALE_LARGE
+import com.example.model.SCALE_MEDIUM
 import com.example.model.UnitKey
 import com.example.model.ValidationResult
+import com.example.model.WINDOW_SCALE_PRESETS
 import com.example.ui.CalculatorUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,11 +82,15 @@ object OverlayStateStore {
                 val savedHistory = repo.loadHistory()
                 val savedOverlay = repo.loadOverlayState()
                 _uiState.update { current ->
+                    val loadedScale = savedOverlay.windowScale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
                     current.copy(
                         history = savedHistory,
                         opacity = savedOverlay.opacity,
+                        windowScale = loadedScale,
+                        expandedWidth = loadedScale >= SCALE_LARGE - 0.01f,
                         bubblePos = savedOverlay.bubblePos ?: current.bubblePos,
-                        windowPos = savedOverlay.windowPos ?: current.windowPos
+                        windowPos = savedOverlay.windowPos ?: current.windowPos,
+                        persistedStateLoadedNonce = current.persistedStateLoadedNonce + 1
                     )
                 }
             }
@@ -234,7 +243,40 @@ object OverlayStateStore {
     }
 
     fun toggleExpandedWidth() {
-        _uiState.update { it.copy(expandedWidth = !it.expandedWidth) }
+        _uiState.update { state ->
+            val nextExpanded = !state.expandedWidth
+            val nextScale = if (nextExpanded) SCALE_LARGE else SCALE_MEDIUM
+            state.copy(
+                expandedWidth = nextExpanded,
+                windowScale = nextScale
+            )
+        }
+        persistOverlayState()
+    }
+
+    fun updateWindowScale(scale: Float, persist: Boolean = false) {
+        val clamped = scale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
+        _uiState.update { state ->
+            state.copy(
+                windowScale = clamped,
+                expandedWidth = clamped >= SCALE_LARGE - 0.01f
+            )
+        }
+        if (persist) persistOverlayState()
+    }
+
+    fun stepWindowScaleDown() {
+        val current = _uiState.value.windowScale
+        val target = WINDOW_SCALE_PRESETS.lastOrNull { it < current - 0.02f }
+            ?: WINDOW_SCALE_PRESETS.first()
+        updateWindowScale(target, persist = true)
+    }
+
+    fun stepWindowScaleUp() {
+        val current = _uiState.value.windowScale
+        val target = WINDOW_SCALE_PRESETS.firstOrNull { it > current + 0.02f }
+            ?: WINDOW_SCALE_PRESETS.last()
+        updateWindowScale(target, persist = true)
     }
 
     fun updateOpacity(value: Float) {
@@ -272,7 +314,8 @@ object OverlayStateStore {
                 PersistedOverlayState(
                     bubblePos = state.bubblePos,
                     windowPos = state.windowPos,
-                    opacity = state.opacity.coerceIn(MIN_OPACITY, DEFAULT_OPACITY.coerceAtLeast(1f))
+                    opacity = state.opacity.coerceIn(MIN_OPACITY, DEFAULT_OPACITY.coerceAtLeast(1f)),
+                    windowScale = state.windowScale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
                 )
             )
         }

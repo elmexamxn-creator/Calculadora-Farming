@@ -49,6 +49,9 @@
     <string name="calc_cd_close">Cerrar calculadora</string>
     <string name="calc_cd_expand">Expandir ancho</string>
     <string name="calc_cd_contract">Contraer ancho</string>
+    <string name="calc_cd_shrink">Achicar calculadora</string>
+    <string name="calc_cd_enlarge">Agrandar calculadora</string>
+    <string name="calc_cd_resize_corner">Arrastrar para cambiar tamaño</string>
     <string name="calc_cd_tropas_unit">Unidad de Tropas</string>
     <string name="calc_cd_extra_unit">Unidad de Extra</string>
 

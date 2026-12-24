@@ -11,9 +11,12 @@ import com.example.model.CalculationEntry
 import com.example.model.CalculatorInputs
 import com.example.model.DEFAULT_OPACITY
 import com.example.model.MAX_HISTORY_SIZE
+import com.example.model.MAX_WINDOW_SCALE
 import com.example.model.MIN_OPACITY
+import com.example.model.MIN_WINDOW_SCALE
 import com.example.model.OverlayPosition
 import com.example.model.PersistedOverlayState
+import com.example.model.SCALE_MEDIUM
 import com.example.model.UnitKey
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -32,6 +35,7 @@ class CalculatorPreferencesRepository(private val context: Context) {
         val BUBBLE_Y = floatPreferencesKey("bubble_y_v1")
         val WINDOW_X = floatPreferencesKey("window_x_v1")
         val WINDOW_Y = floatPreferencesKey("window_y_v1")
+        val WINDOW_SCALE = floatPreferencesKey("window_scale_v1")
     }
 
     suspend fun loadHistory(): List<CalculationEntry> {
@@ -116,10 +120,14 @@ class CalculatorPreferencesRepository(private val context: Context) {
             } else {
                 null
             }
+            val windowScale = prefs[Keys.WINDOW_SCALE]
+                ?.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
+                ?: SCALE_MEDIUM
             PersistedOverlayState(
                 bubblePos = bubblePos,
                 windowPos = windowPos,
-                opacity = opacity.coerceIn(MIN_OPACITY, 1f)
+                opacity = opacity.coerceIn(MIN_OPACITY, 1f),
+                windowScale = windowScale
             )
         } catch (_: Exception) {
             PersistedOverlayState()
@@ -130,6 +138,7 @@ class CalculatorPreferencesRepository(private val context: Context) {
         try {
             context.calcDataStore.edit { prefs ->
                 prefs[Keys.OPACITY] = state.opacity.coerceIn(MIN_OPACITY, 1f)
+                prefs[Keys.WINDOW_SCALE] = state.windowScale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
                 state.bubblePos?.let {
                     prefs[Keys.BUBBLE_X] = it.x
                     prefs[Keys.BUBBLE_Y] = it.y

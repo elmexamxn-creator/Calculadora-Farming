@@ -9,6 +9,7 @@ import com.example.model.DEFAULT_OPACITY
 import com.example.model.EXAMPLE_INPUTS
 import com.example.model.OverlayMode
 import com.example.model.OverlayPosition
+import com.example.model.SCALE_MEDIUM
 import com.example.model.UnitKey
 import com.example.model.ValidationError
 import com.example.overlay.FloatingCalculatorService
@@ -25,9 +26,11 @@ data class CalculatorUiState(
     val historyOpen: Boolean = false,
     val expandedWidth: Boolean = false,
     val opacity: Float = DEFAULT_OPACITY,
+    val windowScale: Float = SCALE_MEDIUM,
     val bubblePos: OverlayPosition? = null,
     val windowPos: OverlayPosition? = null,
-    val resetPositionNonce: Int = 0
+    val resetPositionNonce: Int = 0,
+    val persistedStateLoadedNonce: Int = 0
 )
 
 class CalculatorViewModel(application: Application) : AndroidViewModel(application) {

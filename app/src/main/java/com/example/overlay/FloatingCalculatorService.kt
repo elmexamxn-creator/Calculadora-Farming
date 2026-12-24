@@ -30,6 +30,8 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.MainActivity
 import com.example.R
+import com.example.model.MAX_WINDOW_SCALE
+import com.example.model.MIN_WINDOW_SCALE
 import com.example.model.OverlayMode
 import com.example.model.OverlayPosition
 import com.example.ui.theme.CalcFlotanteTheme
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class FloatingCalculatorService : Service() {
@@ -76,12 +79,14 @@ class FloatingCalculatorService : Service() {
     private var overlayView: ComposeView? = null
     private var currentParams: WindowManager.LayoutParams? = null
     private var lastAppliedMode: OverlayMode? = null
-    private var lastAppliedExpanded: Boolean? = null
+    private var lastAppliedScale: Float = -1f
     private var lastResetNonce: Int = 0
+    private var lastPersistedLoadedNonce: Int = 0
     private var isForegroundStarted = false
 
     private var currentX: Float = 0f
     private var currentY: Float = 0f
+    private var currentScale: Float = 0.88f
 
     override fun onCreate() {
         super.onCreate()
@@ -123,7 +128,11 @@ class FloatingCalculatorService : Service() {
             attachOverlayView(requestedMode)
             observeOverlayState()
         } else {
-            applyLayoutParamsForState(requestedMode, OverlayStateStore.uiState.value.expandedWidth)
+            applyLayoutParamsForState(
+                mode = requestedMode,
+                scale = OverlayStateStore.uiState.value.windowScale,
+                forceUpdate = true
+            )
         }
 
         return START_STICKY
@@ -135,7 +144,11 @@ class FloatingCalculatorService : Service() {
         super.onConfigurationChanged(newConfig)
         val state = OverlayStateStore.uiState.value
         if (overlayView != null && state.mode != OverlayMode.CLOSED) {
-            applyLayoutParamsForState(state.mode, state.expandedWidth, forceUpdate = true)
+            applyLayoutParamsForState(
+                mode = state.mode,
+                scale = state.windowScale,
+                forceUpdate = true
+            )
         }
     }
 
@@ -209,13 +222,15 @@ class FloatingCalculatorService : Service() {
 
     private fun attachOverlayView(initialMode: OverlayMode) {
         val state = OverlayStateStore.uiState.value
-        val params = createLayoutParams(initialMode, state.expandedWidth)
+        currentScale = state.windowScale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
+        val params = createLayoutParams(initialMode, currentScale)
         currentParams = params
         currentX = params.x.toFloat()
         currentY = params.y.toFloat()
         lastAppliedMode = initialMode
-        lastAppliedExpanded = state.expandedWidth
+        lastAppliedScale = currentScale
         lastResetNonce = state.resetPositionNonce
+        lastPersistedLoadedNonce = state.persistedStateLoadedNonce
 
         val composeView = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -226,15 +241,10 @@ class FloatingCalculatorService : Service() {
                 val uiState by OverlayStateStore.uiState.collectAsState()
                 val screen = getScreenMetrics()
                 val density = resources.displayMetrics.density
-                val edgeMarginPx = (6f * density)
-                val maxWindowWidthPx = (screen.width - edgeMarginPx * 2f).coerceAtLeast(240f)
-                val targetWidthPx = if (uiState.expandedWidth) {
-                    maxWindowWidthPx
-                } else {
-                    minOf(960f * density, maxWindowWidthPx)
-                }
-                val maxWindowHeightDp = ((screen.height - 64f * density) / density)
-                    .coerceAtLeast(180f)
+                val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
+                val baseWidthDp = (baseWidthPx / density).dp
+                val maxWindowHeightDp = ((screen.height - 48f * density) / density)
+                    .coerceAtLeast(140f)
                     .dp
 
                 CalcFlotanteTheme {
@@ -247,13 +257,18 @@ class FloatingCalculatorService : Service() {
                     } else if (uiState.mode == OverlayMode.OPEN) {
                         SystemCalculatorWindowContent(
                             state = uiState,
-                            windowWidthDp = (targetWidthPx / density).dp,
+                            baseWidthDp = baseWidthDp,
                             maxHeightDp = maxWindowHeightDp,
                             onHeaderDragBy = { dx, dy -> dragOverlayBy(dx, dy, isBubble = false) },
                             onHeaderDragEnd = { commitOverlayPosition(isBubble = false) },
                             onMinimize = { OverlayStateStore.setMode(OverlayMode.BUBBLE) },
                             onClose = { stopSelf() },
+                            onShrink = OverlayStateStore::stepWindowScaleDown,
+                            onEnlarge = OverlayStateStore::stepWindowScaleUp,
                             onToggleExpand = OverlayStateStore::toggleExpandedWidth,
+                            onResizeDragBy = { dx, dy -> resizeOverlayByDrag(dx, dy) },
+                            onResizePinchBy = { zoom -> resizeOverlayByPinch(zoom) },
+                            onResizeEnd = { commitWindowScaleAndPosition() },
                             onCopyResult = { value ->
                                 val clip = ClipData.newPlainText(
                                     getString(R.string.clipboard_label),
@@ -287,40 +302,98 @@ class FloatingCalculatorService : Service() {
         }
     }
 
+    private data class LayoutTrigger(
+        val mode: OverlayMode,
+        val scale: Float,
+        val resetNonce: Int,
+        val persistedLoadedNonce: Int
+    )
+
     private fun observeOverlayState() {
         serviceScope.launch {
             OverlayStateStore.uiState
-                .map { Triple(it.mode, it.expandedWidth, it.resetPositionNonce) }
+                .map {
+                    LayoutTrigger(
+                        mode = it.mode,
+                        scale = it.windowScale,
+                        resetNonce = it.resetPositionNonce,
+                        persistedLoadedNonce = it.persistedStateLoadedNonce
+                    )
+                }
                 .distinctUntilChanged()
-                .collectLatest { (mode, expanded, resetNonce) ->
-                    if (mode == OverlayMode.CLOSED) {
+                .collectLatest { trigger ->
+                    if (trigger.mode == OverlayMode.CLOSED) {
                         stopSelf()
                         return@collectLatest
                     }
-                    val forceReset = resetNonce != lastResetNonce
+                    val forceReset = trigger.resetNonce != lastResetNonce
                     if (forceReset) {
-                        lastResetNonce = resetNonce
+                        lastResetNonce = trigger.resetNonce
                     }
-                    applyLayoutParamsForState(mode, expanded, forceUpdate = forceReset)
+                    val persistedJustLoaded = trigger.persistedLoadedNonce != lastPersistedLoadedNonce
+                    if (persistedJustLoaded) {
+                        lastPersistedLoadedNonce = trigger.persistedLoadedNonce
+                    }
+                    applyLayoutParamsForState(
+                        mode = trigger.mode,
+                        scale = trigger.scale,
+                        forceUpdate = forceReset || persistedJustLoaded,
+                        ignoreSavedPos = forceReset
+                    )
                 }
         }
     }
 
     private fun applyLayoutParamsForState(
         mode: OverlayMode,
-        expanded: Boolean,
-        forceUpdate: Boolean = false
+        scale: Float,
+        forceUpdate: Boolean = false,
+        ignoreSavedPos: Boolean = false
     ) {
         val view = overlayView ?: return
-        if (!forceUpdate && mode == lastAppliedMode && expanded == lastAppliedExpanded) {
+        val clampedScale = scale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
+        val scaleChanged = abs(clampedScale - lastAppliedScale) > 0.002f
+        val modeChanged = mode != lastAppliedMode
+        if (!forceUpdate && !modeChanged && !scaleChanged) {
             return
         }
-        val params = createLayoutParams(mode, expanded, ignoreSavedPos = forceUpdate)
+
+        if (!modeChanged && !forceUpdate && !ignoreSavedPos && mode == OverlayMode.OPEN) {
+            // Keep user's current position anchored and re-clamp when only scale changed
+            val params = currentParams ?: createLayoutParams(mode, clampedScale)
+            val screen = getScreenMetrics()
+            val density = resources.displayMetrics.density
+            val edgeMargin = 6f * density
+            val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
+            val newWidthPx = (baseWidthPx * clampedScale).roundToInt()
+            val estHeight = if (view.height > 0) {
+                (view.height * (clampedScale / currentScale.coerceAtLeast(0.1f)))
+            } else {
+                160f * density * clampedScale
+            }
+            val maxX = (screen.width - newWidthPx - edgeMargin).coerceAtLeast(edgeMargin)
+            val maxY = (screen.height - estHeight - edgeMargin).coerceAtLeast(edgeMargin)
+
+            currentScale = clampedScale
+            lastAppliedScale = clampedScale
+            currentX = currentX.coerceIn(edgeMargin, maxX)
+            currentY = currentY.coerceIn(edgeMargin, maxY)
+            params.width = newWidthPx
+            params.x = currentX.roundToInt()
+            params.y = currentY.roundToInt()
+            runCatching {
+                windowManager.updateViewLayout(view, params)
+            }
+            return
+        }
+
+        val params = createLayoutParams(mode, clampedScale, ignoreSavedPos = ignoreSavedPos)
         currentParams = params
         currentX = params.x.toFloat()
         currentY = params.y.toFloat()
+        currentScale = clampedScale
         lastAppliedMode = mode
-        lastAppliedExpanded = expanded
+        lastAppliedScale = clampedScale
         runCatching {
             windowManager.updateViewLayout(view, params)
         }
@@ -328,7 +401,7 @@ class FloatingCalculatorService : Service() {
 
     private fun createLayoutParams(
         mode: OverlayMode,
-        expanded: Boolean,
+        scale: Float,
         ignoreSavedPos: Boolean = false
     ): WindowManager.LayoutParams {
         val state = OverlayStateStore.uiState.value
@@ -366,18 +439,18 @@ class FloatingCalculatorService : Service() {
             }
         }
 
+        val clampedScale = scale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
+        val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
         val maxWindowWidthPx = (screen.width - edgeMarginPx * 2).coerceAtLeast(240)
-        val targetWidthPx = if (expanded) {
-            maxWindowWidthPx
-        } else {
-            minOf((960f * density).roundToInt(), maxWindowWidthPx)
-        }
+        val targetWidthPx = (baseWidthPx * clampedScale)
+            .roundToInt()
+            .coerceIn((baseWidthPx * MIN_WINDOW_SCALE).roundToInt(), maxWindowWidthPx)
         val defaultX = ((screen.width - targetWidthPx) / 2).coerceAtLeast(edgeMarginPx)
         val defaultY = (48f * density).roundToInt()
-        val saved = if (!ignoreSavedPos && !expanded) state.windowPos else null
+        val saved = if (!ignoreSavedPos) state.windowPos else null
         val maxX = (screen.width - targetWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-        val maxY = (screen.height - (140f * density).roundToInt()).coerceAtLeast(edgeMarginPx)
-        val posX = if (expanded) edgeMarginPx else (saved?.x?.roundToInt() ?: defaultX).coerceIn(edgeMarginPx, maxX)
+        val maxY = (screen.height - (140f * density * clampedScale).roundToInt()).coerceAtLeast(edgeMarginPx)
+        val posX = (saved?.x?.roundToInt() ?: defaultX).coerceIn(edgeMarginPx, maxX)
         val posY = (saved?.y?.roundToInt() ?: defaultY).coerceIn(edgeMarginPx, maxY)
 
         return WindowManager.LayoutParams(
@@ -399,7 +472,7 @@ class FloatingCalculatorService : Service() {
         val params = currentParams ?: return
         val screen = getScreenMetrics()
         val density = resources.displayMetrics.density
-        val edgeMargin = (6f * density)
+        val edgeMargin = 6f * density
         val viewWidth = if (view.width > 0) view.width.toFloat() else (if (isBubble) 64f * density else 300f * density)
         val viewHeight = if (view.height > 0) view.height.toFloat() else (if (isBubble) 64f * density else 160f * density)
         val maxX = (screen.width - viewWidth - edgeMargin).coerceAtLeast(edgeMargin)
@@ -414,6 +487,65 @@ class FloatingCalculatorService : Service() {
         }
     }
 
+    private fun resizeOverlayByDrag(dx: Float, dy: Float) {
+        val screen = getScreenMetrics()
+        val density = resources.displayMetrics.density
+        val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
+        val desiredWidthPx = (currentScale * baseWidthPx) + dx + (dy * 0.35f)
+        applyLiveScale(desiredWidthPx / baseWidthPx, anchorCenter = false)
+    }
+
+    private fun resizeOverlayByPinch(zoomFactor: Float) {
+        applyLiveScale(currentScale * zoomFactor, anchorCenter = true)
+    }
+
+    private fun applyLiveScale(rawScale: Float, anchorCenter: Boolean) {
+        val view = overlayView ?: return
+        val params = currentParams ?: return
+        val screen = getScreenMetrics()
+        val density = resources.displayMetrics.density
+        val edgeMargin = 6f * density
+        val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
+        val maxWindowWidthPx = (screen.width - edgeMargin * 2f).coerceAtLeast(240f)
+        val maxWidthScale = (maxWindowWidthPx / baseWidthPx).coerceAtMost(MAX_WINDOW_SCALE)
+        val currentHeightPx = if (view.height > 0) view.height.toFloat() else (160f * density * currentScale)
+        val maxHeightScale = if (currentHeightPx > 0f && currentScale > 0f) {
+            ((screen.height - edgeMargin * 2f) / currentHeightPx) * currentScale
+        } else {
+            MAX_WINDOW_SCALE
+        }
+        val effectiveMaxScale = minOf(maxWidthScale, maxHeightScale).coerceAtLeast(MIN_WINDOW_SCALE)
+        val nextScale = rawScale.coerceIn(MIN_WINDOW_SCALE, effectiveMaxScale)
+        if (abs(nextScale - currentScale) < 0.002f) return
+
+        val oldWidthPx = baseWidthPx * currentScale
+        val newWidthPx = baseWidthPx * nextScale
+        val estNewHeightPx = currentHeightPx * (nextScale / currentScale.coerceAtLeast(0.1f))
+
+        if (anchorCenter) {
+            currentX -= (newWidthPx - oldWidthPx) / 2f
+        }
+        val maxX = (screen.width - newWidthPx - edgeMargin).coerceAtLeast(edgeMargin)
+        val maxY = (screen.height - estNewHeightPx - edgeMargin).coerceAtLeast(edgeMargin)
+        currentX = currentX.coerceIn(edgeMargin, maxX)
+        currentY = currentY.coerceIn(edgeMargin, maxY)
+        currentScale = nextScale
+        lastAppliedScale = nextScale
+
+        params.width = newWidthPx.roundToInt()
+        params.x = currentX.roundToInt()
+        params.y = currentY.roundToInt()
+        runCatching {
+            windowManager.updateViewLayout(view, params)
+        }
+        OverlayStateStore.updateWindowScale(nextScale, persist = false)
+    }
+
+    private fun commitWindowScaleAndPosition() {
+        OverlayStateStore.updateWindowPosition(OverlayPosition(currentX, currentY), persist = false)
+        OverlayStateStore.updateWindowScale(currentScale, persist = true)
+    }
+
     private fun commitOverlayPosition(isBubble: Boolean) {
         val pos = OverlayPosition(currentX, currentY)
         if (isBubble) {
@@ -421,6 +553,12 @@ class FloatingCalculatorService : Service() {
         } else {
             OverlayStateStore.updateWindowPosition(pos, persist = true)
         }
+    }
+
+    private fun computeBaseWindowWidthPx(screenWidthPx: Int, density: Float): Float {
+        val edgeMarginPx = 6f * density
+        val maxWindowWidthPx = (screenWidthPx - edgeMarginPx * 2f).coerceAtLeast(240f)
+        return minOf(960f * density, maxWindowWidthPx)
     }
 
     private data class ScreenMetrics(val width: Int, val height: Int)
