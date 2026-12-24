@@ -1,8 +1,5 @@
 package com.example.overlay
 
-import android.annotation.SuppressLint
-import android.view.MotionEvent
-import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -19,7 +16,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +62,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -106,7 +101,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.model.UnitKey
 import com.example.ui.CalculatorUiState
@@ -118,14 +112,7 @@ import com.example.ui.theme.DmSansFontFamily
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlin.math.abs
-
-private const val SIZE_STEP_TAP = 0.14f
-private const val SIZE_STEP_HOLD = 0.026f
-private const val SIZE_HOLD_INITIAL_DELAY_MS = 260L
-private const val SIZE_HOLD_REPEAT_MS = 22L
 
 private enum class InlineUnitTarget {
     NONE,
@@ -183,7 +170,6 @@ fun SystemBubbleContent(
     }
 }
 
-@SuppressLint("ClickableViewAccessibility")
 @Composable
 fun SystemCalculatorWindowContent(
     state: CalculatorUiState,
@@ -200,11 +186,9 @@ fun SystemCalculatorWindowContent(
     onHeaderDragEnd: () -> Unit,
     onMinimize: () -> Unit,
     onClose: () -> Unit,
-    onStepScaleBy: (Float) -> Unit,
+    onShrinkOnce: () -> Unit,
+    onEnlargeOnce: () -> Unit,
     onToggleExpand: () -> Unit,
-    onCornerResizeStart: (rawX: Float, rawY: Float) -> Unit,
-    onCornerResizeMove: (rawX: Float, rawY: Float) -> Unit,
-    onCornerResizeEnd: () -> Unit,
     onResizePinchBy: (zoomFactor: Float) -> Unit,
     onResizeEnd: () -> Unit,
     onCopyResult: (String) -> Unit
@@ -222,15 +206,11 @@ fun SystemCalculatorWindowContent(
     val maxHeightInScaledDp = (maxHeightDp.value / safeScale).dp
 
     val currentOnPinch by rememberUpdatedState(onResizePinchBy)
-    val currentOnCornerStart by rememberUpdatedState(onCornerResizeStart)
-    val currentOnCornerMove by rememberUpdatedState(onCornerResizeMove)
-    val currentOnCornerEnd by rememberUpdatedState(onCornerResizeEnd)
     val currentOnResizeEnd by rememberUpdatedState(onResizeEnd)
     val currentOnHeaderDrag by rememberUpdatedState(onHeaderDragBy)
     val currentOnHeaderDragEnd by rememberUpdatedState(onHeaderDragEnd)
     val currentOnRequestFocus by rememberUpdatedState(onRequestInputFocus)
     val currentOnReleaseFocus by rememberUpdatedState(onReleaseInputFocus)
-    val currentOnStepScaleBy by rememberUpdatedState(onStepScaleBy)
 
     CompositionLocalProvider(LocalDensity provides scaledDensity) {
         val focusManager = LocalFocusManager.current
@@ -447,25 +427,20 @@ fun SystemCalculatorWindowContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            SizeStepHoldButton(
+                            // Strictly 1 click = 1 single ~10% step, zero timers/loops/auto-repeat
+                            SizeStepButton(
                                 enabled = canShrink,
                                 contentDescription = stringResource(R.string.calc_cd_shrink),
                                 icon = Icons.Rounded.Remove,
                                 testTag = "overlay_shrink_button",
-                                tapDelta = -SIZE_STEP_TAP,
-                                holdDelta = -SIZE_STEP_HOLD,
-                                onStepBy = { delta -> currentOnStepScaleBy(delta) },
-                                onCommit = { currentOnResizeEnd() }
+                                onClick = onShrinkOnce
                             )
-                            SizeStepHoldButton(
+                            SizeStepButton(
                                 enabled = canEnlarge,
                                 contentDescription = stringResource(R.string.calc_cd_enlarge),
                                 icon = Icons.Rounded.Add,
                                 testTag = "overlay_enlarge_button",
-                                tapDelta = SIZE_STEP_TAP,
-                                holdDelta = SIZE_STEP_HOLD,
-                                onStepBy = { delta -> currentOnStepScaleBy(delta) },
-                                onCommit = { currentOnResizeEnd() }
+                                onClick = onEnlargeOnce
                             )
                             CompactHeaderIconButton(
                                 onClick = {
@@ -720,14 +695,14 @@ fun SystemCalculatorWindowContent(
                 )
             }
 
-            // Compact diagonal resize handle (↘) anchored in bottom-right corner.
-            // Touch tracking uses a native View OnTouchListener reading absolute rawX/rawY
-            // so resizing tracks the finger 1:1 with zero feedback loop or lag.
+            // Visual diagonal resize indicator (↘).
+            // All touch interception is handled natively at OverlayRootContainer.dispatchTouchEvent
+            // so dragging follows the finger 1:1 from ACTION_DOWN without any feedback loop.
             val resizeCd = stringResource(R.string.calc_cd_resize_corner)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(22.dp)
+                    .size(20.dp)
                     .testTag("overlay_resize_corner")
                     .semantics { contentDescription = resizeCd },
                 contentAlignment = Alignment.BottomEnd
@@ -768,58 +743,20 @@ fun SystemCalculatorWindowContent(
                     }
                     drawPath(head, color = arrowColor, style = stroke)
                 }
-
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        View(ctx).apply {
-                            setOnTouchListener { v, event ->
-                                when (event.actionMasked) {
-                                    MotionEvent.ACTION_DOWN -> {
-                                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                                        currentOnCornerStart(event.rawX, event.rawY)
-                                        true
-                                    }
-
-                                    MotionEvent.ACTION_MOVE -> {
-                                        currentOnCornerMove(event.rawX, event.rawY)
-                                        true
-                                    }
-
-                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                        currentOnCornerEnd()
-                                        v.parent?.requestDisallowInterceptTouchEvent(false)
-                                        true
-                                    }
-
-                                    else -> false
-                                }
-                            }
-                        }
-                    }
-                )
             }
         }
     }
 }
 
 @Composable
-private fun SizeStepHoldButton(
+private fun SizeStepButton(
     enabled: Boolean,
     contentDescription: String,
     icon: ImageVector,
     testTag: String,
-    tapDelta: Float,
-    holdDelta: Float,
-    onStepBy: (Float) -> Unit,
-    onCommit: () -> Unit
+    onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(4.dp)
-    val scope = rememberCoroutineScope()
-    val currentEnabled by rememberUpdatedState(enabled)
-    val currentOnStepBy by rememberUpdatedState(onStepBy)
-    val currentOnCommit by rememberUpdatedState(onCommit)
-
     Box(
         modifier = Modifier
             .size(width = 19.dp, height = 17.dp)
@@ -832,27 +769,7 @@ private fun SizeStepHoldButton(
             )
             .testTag(testTag)
             .semantics { this.contentDescription = contentDescription }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    if (!currentEnabled) {
-                        waitForUpOrCancellation()
-                        return@awaitEachGesture
-                    }
-                    // Immediate noticeable ~14% step on tap down
-                    currentOnStepBy(tapDelta)
-                    val holdJob = scope.launch {
-                        delay(SIZE_HOLD_INITIAL_DELAY_MS)
-                        while (isActive && currentEnabled) {
-                            currentOnStepBy(holdDelta)
-                            delay(SIZE_HOLD_REPEAT_MS)
-                        }
-                    }
-                    waitForUpOrCancellation()
-                    holdJob.cancel()
-                    currentOnCommit()
-                }
-            },
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(

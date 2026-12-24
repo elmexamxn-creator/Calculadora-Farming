@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,6 +41,7 @@ import com.example.model.MAX_WINDOW_SCALE
 import com.example.model.MIN_WINDOW_SCALE
 import com.example.model.OverlayMode
 import com.example.model.OverlayPosition
+import com.example.model.SCALE_LARGE
 import com.example.model.SCALE_MEDIUM
 import com.example.ui.theme.CalcFlotanteTheme
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +63,8 @@ class FloatingCalculatorService : Service() {
         private const val EXTRA_INITIAL_MODE = "extra_initial_mode"
         private const val CHANNEL_ID = "calc_flotante_overlay"
         private const val NOTIFICATION_ID = 4102
+
+        private const val SCALE_STEP_SINGLE_TAP = 0.10f
 
         private const val OPEN_FLAGS_NON_FOCUSABLE =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -87,13 +91,66 @@ class FloatingCalculatorService : Service() {
         }
     }
 
+    /**
+     * Root overlay container that intercepts bottom-right corner drags and outside touches
+     * at the native dispatchTouchEvent level — guaranteeing 1:1 finger tracking with zero
+     * Compose interception, zero feedback loop, and immediate stop on ACTION_UP/ACTION_CANCEL.
+     */
+    private inner class OverlayRootContainer(context: Context) : FrameLayout(context) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_OUTSIDE -> {
+                    if (isInputFocusableState.value) {
+                        clearFocusNonceState.intValue += 1
+                        hideKeyboardAndReleaseFocus()
+                    }
+                    return false
+                }
+
+                MotionEvent.ACTION_DOWN -> {
+                    if (lastAppliedMode == OverlayMode.OPEN && isInBottomRightResizeZone(event.x, event.y)) {
+                        hideKeyboardAndReleaseFocus()
+                        resizeStartRawX = event.rawX
+                        resizeStartRawY = event.rawY
+                        resizeStartScale = currentScale
+                        isCornerResizing = true
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (isCornerResizing) {
+                        updateCornerResize(event.rawX, event.rawY)
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (isCornerResizing) {
+                        endCornerResize()
+                        return true
+                    }
+                }
+            }
+            return super.dispatchTouchEvent(event)
+        }
+
+        private fun isInBottomRightResizeZone(localX: Float, localY: Float): Boolean {
+            if (width <= 0 || height <= 0) return false
+            val density = resources.displayMetrics.density
+            // Generous corner grab zone scaled with the window (never swallows Historial taps)
+            val zonePx = (30f * density * currentScale).coerceAtLeast(30f * density)
+            return localX >= (width - zonePx) && localY >= (height - zonePx)
+        }
+    }
+
     private lateinit var windowManager: WindowManager
     private lateinit var clipboardManager: ClipboardManager
     private lateinit var inputMethodManager: InputMethodManager
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val overlayLifecycleOwner = OverlayLifecycleOwner()
 
-    private var overlayView: ComposeView? = null
+    private var overlayRoot: OverlayRootContainer? = null
     private var currentParams: WindowManager.LayoutParams? = null
     private var lastAppliedMode: OverlayMode? = null
     private var lastResetNonce: Int = 0
@@ -104,12 +161,12 @@ class FloatingCalculatorService : Service() {
     private var currentY: Float = 0f
     private var currentScale: Float = SCALE_MEDIUM
 
-    // Live Compose states updated directly during drags/holds with zero DataStore churn
+    // Live Compose states updated synchronously without triggering DataStore/LayoutTrigger loops
     private val liveScaleState = mutableFloatStateOf(SCALE_MEDIUM)
     private val isInputFocusableState = mutableStateOf(false)
     private val clearFocusNonceState = mutableIntStateOf(0)
 
-    // Corner resize anchor captured in absolute screen coordinates on ACTION_DOWN
+    // Fixed anchor captured strictly on ACTION_DOWN for absolute 1:1 corner resizing
     private var resizeStartRawX: Float = 0f
     private var resizeStartRawY: Float = 0f
     private var resizeStartScale: Float = SCALE_MEDIUM
@@ -152,13 +209,13 @@ class FloatingCalculatorService : Service() {
         OverlayStateStore.setMode(requestedMode)
         OverlayStateStore.setServiceRunning(true)
 
-        if (overlayView == null) {
+        if (overlayRoot == null) {
             attachOverlayView(requestedMode)
             observeOverlayState()
         } else {
             applyLayoutParamsForState(
                 mode = requestedMode,
-                scale = OverlayStateStore.uiState.value.windowScale,
+                scale = currentScale,
                 forceUpdate = true
             )
         }
@@ -170,8 +227,9 @@ class FloatingCalculatorService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        isCornerResizing = false
         val state = OverlayStateStore.uiState.value
-        if (overlayView != null && state.mode != OverlayMode.CLOSED) {
+        if (overlayRoot != null && state.mode != OverlayMode.CLOSED) {
             applyLayoutParamsForState(
                 mode = state.mode,
                 scale = currentScale,
@@ -181,6 +239,7 @@ class FloatingCalculatorService : Service() {
     }
 
     override fun onDestroy() {
+        isCornerResizing = false
         hideKeyboardAndReleaseFocus()
         OverlayStateStore.setServiceRunning(false)
         serviceScope.cancel()
@@ -268,18 +327,6 @@ class FloatingCalculatorService : Service() {
 
         val composeView = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setViewTreeLifecycleOwner(overlayLifecycleOwner)
-            setViewTreeSavedStateRegistryOwner(overlayLifecycleOwner)
-            setViewTreeViewModelStoreOwner(overlayLifecycleOwner)
-            setOnTouchListener { _, event ->
-                // When typing inside the overlay, tapping outside immediately hides the keyboard
-                // and restores FLAG_NOT_FOCUSABLE so the underlying game/app responds seamlessly.
-                if (event.action == MotionEvent.ACTION_OUTSIDE && isInputFocusableState.value) {
-                    clearFocusNonceState.intValue += 1
-                    hideKeyboardAndReleaseFocus()
-                }
-                false
-            }
             setContent {
                 val uiState by OverlayStateStore.uiState.collectAsState()
                 val liveScale by liveScaleState
@@ -296,7 +343,7 @@ class FloatingCalculatorService : Service() {
                 val maxScaleForScreen = computeEffectiveMaxScale(
                     screen = currentScreen,
                     density = currentDensity,
-                    currentHeightPx = overlayView?.height?.toFloat() ?: 0f,
+                    currentHeightPx = overlayRoot?.height?.toFloat() ?: 0f,
                     referenceScale = currentScale
                 )
                 val effectiveScale = liveScale.coerceIn(MIN_WINDOW_SCALE, maxScaleForScreen)
@@ -332,15 +379,13 @@ class FloatingCalculatorService : Service() {
                                 hideKeyboardAndReleaseFocus()
                                 stopSelf()
                             },
-                            onStepScaleBy = { delta -> stepScaleLive(delta) },
+                            onShrinkOnce = { stepScaleOnce(-SCALE_STEP_SINGLE_TAP) },
+                            onEnlargeOnce = { stepScaleOnce(SCALE_STEP_SINGLE_TAP) },
                             onToggleExpand = {
-                                val target = if (effectiveScale >= 1.35f) SCALE_MEDIUM else 1.55f
+                                val target = if (effectiveScale >= 1.35f) SCALE_MEDIUM else SCALE_LARGE
                                 applyLiveScale(target, anchorCenter = false)
                                 commitWindowScaleAndPosition()
                             },
-                            onCornerResizeStart = { rawX, rawY -> beginCornerResize(rawX, rawY) },
-                            onCornerResizeMove = { rawX, rawY -> updateCornerResize(rawX, rawY) },
-                            onCornerResizeEnd = { endCornerResize() },
                             onResizePinchBy = { zoom -> resizeOverlayByPinch(zoom) },
                             onResizeEnd = { commitWindowScaleAndPosition() },
                             onCopyResult = { value ->
@@ -356,23 +401,36 @@ class FloatingCalculatorService : Service() {
             }
         }
 
-        overlayView = composeView
+        val root = OverlayRootContainer(this).apply {
+            setViewTreeLifecycleOwner(overlayLifecycleOwner)
+            setViewTreeSavedStateRegistryOwner(overlayLifecycleOwner)
+            setViewTreeViewModelStoreOwner(overlayLifecycleOwner)
+            addView(
+                composeView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
+        overlayRoot = root
         overlayLifecycleOwner.onResume()
         try {
-            windowManager.addView(composeView, params)
+            windowManager.addView(root, params)
         } catch (_: Exception) {
-            overlayView = null
+            overlayRoot = null
             stopSelf()
         }
     }
 
     private fun detachOverlayView() {
-        val view = overlayView ?: return
-        overlayView = null
+        val root = overlayRoot ?: return
+        overlayRoot = null
         currentParams = null
         overlayLifecycleOwner.onPause()
         runCatching {
-            windowManager.removeView(view)
+            windowManager.removeView(root)
         }
     }
 
@@ -427,12 +485,13 @@ class FloatingCalculatorService : Service() {
         forceUpdate: Boolean = false,
         ignoreSavedPos: Boolean = false
     ) {
-        val view = overlayView ?: return
+        val root = overlayRoot ?: return
         val modeChanged = mode != lastAppliedMode
         if (!forceUpdate && !modeChanged) {
             return
         }
         if (mode != OverlayMode.OPEN) {
+            isCornerResizing = false
             hideKeyboardAndReleaseFocus()
         }
 
@@ -441,7 +500,7 @@ class FloatingCalculatorService : Service() {
         val effectiveMaxScale = computeEffectiveMaxScale(
             screen = screen,
             density = density,
-            currentHeightPx = view.height.toFloat(),
+            currentHeightPx = root.height.toFloat(),
             referenceScale = currentScale
         )
         val clampedScale = scale.coerceIn(MIN_WINDOW_SCALE, effectiveMaxScale)
@@ -453,7 +512,7 @@ class FloatingCalculatorService : Service() {
         liveScaleState.floatValue = clampedScale
         lastAppliedMode = mode
         runCatching {
-            windowManager.updateViewLayout(view, params)
+            windowManager.updateViewLayout(root, params)
         }
     }
 
@@ -502,7 +561,7 @@ class FloatingCalculatorService : Service() {
         val effectiveMaxScale = computeEffectiveMaxScale(
             screen = screen,
             density = density,
-            currentHeightPx = overlayView?.height?.toFloat() ?: 0f,
+            currentHeightPx = overlayRoot?.height?.toFloat() ?: 0f,
             referenceScale = currentScale
         )
         val clampedScale = scale.coerceIn(MIN_WINDOW_SCALE, effectiveMaxScale)
@@ -520,7 +579,7 @@ class FloatingCalculatorService : Service() {
         val maxX = (screen.width - targetWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
         val maxY = (screen.height - (120f * density * clampedScale).roundToInt()).coerceAtLeast(edgeMarginPx)
         val posX = (saved?.x?.roundToInt() ?: defaultX).coerceIn(edgeMarginPx, maxX)
-        val posY = (saved?.y?.roundToInt() ?: defaultY).coerceIn(edgeMarginPx, maxY)
+        val posY = (saved?.y?.roundToInt() ?: defaultY).coerceAtLeast(edgeMarginPx).coerceAtMost(maxY)
 
         val flags = if (isInputFocusableState.value) {
             OPEN_FLAGS_FOCUSABLE
@@ -543,7 +602,7 @@ class FloatingCalculatorService : Service() {
     }
 
     private fun enableInputFocus() {
-        val view = overlayView ?: return
+        val root = overlayRoot ?: return
         val params = currentParams ?: return
         if (lastAppliedMode != OverlayMode.OPEN) return
         if (isInputFocusableState.value) return
@@ -551,36 +610,36 @@ class FloatingCalculatorService : Service() {
         isInputFocusableState.value = true
         params.flags = OPEN_FLAGS_FOCUSABLE
         runCatching {
-            windowManager.updateViewLayout(view, params)
+            windowManager.updateViewLayout(root, params)
         }
     }
 
     private fun hideKeyboardAndReleaseFocus() {
-        val view = overlayView
-        if (view != null) {
+        val root = overlayRoot
+        if (root != null) {
             runCatching {
-                inputMethodManager.hideSoftInputFromWindow(view.windowToken, 0)
+                inputMethodManager.hideSoftInputFromWindow(root.windowToken, 0)
             }
         }
         if (!isInputFocusableState.value) return
         isInputFocusableState.value = false
         val params = currentParams ?: return
-        if (view != null && lastAppliedMode == OverlayMode.OPEN) {
+        if (root != null && lastAppliedMode == OverlayMode.OPEN) {
             params.flags = OPEN_FLAGS_NON_FOCUSABLE
             runCatching {
-                windowManager.updateViewLayout(view, params)
+                windowManager.updateViewLayout(root, params)
             }
         }
     }
 
     private fun dragOverlayBy(dx: Float, dy: Float, isBubble: Boolean) {
-        val view = overlayView ?: return
+        val root = overlayRoot ?: return
         val params = currentParams ?: return
         val screen = getScreenMetrics()
         val density = resources.displayMetrics.density
         val edgeMargin = 6f * density
-        val viewWidth = if (view.width > 0) view.width.toFloat() else (if (isBubble) 64f * density else 300f * density)
-        val viewHeight = if (view.height > 0) view.height.toFloat() else (if (isBubble) 64f * density else 120f * density)
+        val viewWidth = if (root.width > 0) root.width.toFloat() else (if (isBubble) 64f * density else 300f * density)
+        val viewHeight = if (root.height > 0) root.height.toFloat() else (if (isBubble) 64f * density else 120f * density)
         val maxX = (screen.width - viewWidth - edgeMargin).coerceAtLeast(edgeMargin)
         val maxY = (screen.height - viewHeight - edgeMargin).coerceAtLeast(edgeMargin)
 
@@ -589,16 +648,8 @@ class FloatingCalculatorService : Service() {
         params.x = currentX.roundToInt()
         params.y = currentY.roundToInt()
         runCatching {
-            windowManager.updateViewLayout(view, params)
+            windowManager.updateViewLayout(root, params)
         }
-    }
-
-    private fun beginCornerResize(rawX: Float, rawY: Float) {
-        hideKeyboardAndReleaseFocus()
-        resizeStartRawX = rawX
-        resizeStartRawY = rawY
-        resizeStartScale = currentScale
-        isCornerResizing = true
     }
 
     private fun updateCornerResize(rawX: Float, rawY: Float) {
@@ -606,10 +657,10 @@ class FloatingCalculatorService : Service() {
         val screen = getScreenMetrics()
         val density = resources.displayMetrics.density
         val baseWidthPx = computeBaseWindowWidthPx(screen, density)
+        // Always calculate from fixed ACTION_DOWN anchor + total finger travel (never cumulative!)
         val totalDx = rawX - resizeStartRawX
         val totalDy = rawY - resizeStartRawY
-        // Compute target width directly from fixed touch-down anchor — zero feedback loop!
-        val desiredWidthPx = (resizeStartScale * baseWidthPx) + totalDx + (totalDy * 0.35f)
+        val desiredWidthPx = (resizeStartScale * baseWidthPx) + totalDx + (totalDy * 0.4f)
         applyLiveScale(desiredWidthPx / baseWidthPx, anchorCenter = false)
     }
 
@@ -619,8 +670,10 @@ class FloatingCalculatorService : Service() {
         commitWindowScaleAndPosition()
     }
 
-    private fun stepScaleLive(delta: Float) {
+    // Strictly ONE single discrete step per tap — zero timers, zero loops, stops immediately.
+    private fun stepScaleOnce(delta: Float) {
         applyLiveScale(currentScale + delta, anchorCenter = false)
+        commitWindowScaleAndPosition()
     }
 
     private fun resizeOverlayByPinch(zoomFactor: Float) {
@@ -628,13 +681,13 @@ class FloatingCalculatorService : Service() {
     }
 
     private fun applyLiveScale(rawScale: Float, anchorCenter: Boolean) {
-        val view = overlayView ?: return
+        val root = overlayRoot ?: return
         val params = currentParams ?: return
         val screen = getScreenMetrics()
         val density = resources.displayMetrics.density
         val edgeMargin = 6f * density
         val baseWidthPx = computeBaseWindowWidthPx(screen, density)
-        val currentHeightPx = if (view.height > 0) view.height.toFloat() else (126f * density * currentScale)
+        val currentHeightPx = if (root.height > 0) root.height.toFloat() else (126f * density * currentScale)
         val effectiveMaxScale = computeEffectiveMaxScale(
             screen = screen,
             density = density,
@@ -642,7 +695,7 @@ class FloatingCalculatorService : Service() {
             referenceScale = currentScale
         )
         val nextScale = rawScale.coerceIn(MIN_WINDOW_SCALE, effectiveMaxScale)
-        if (abs(nextScale - currentScale) < 0.001f) return
+        if (abs(nextScale - currentScale) < 0.002f) return
 
         val oldWidthPx = baseWidthPx * currentScale
         val newWidthPx = baseWidthPx * nextScale
@@ -662,7 +715,7 @@ class FloatingCalculatorService : Service() {
         params.x = currentX.roundToInt()
         params.y = currentY.roundToInt()
         runCatching {
-            windowManager.updateViewLayout(view, params)
+            windowManager.updateViewLayout(root, params)
         }
     }
 
