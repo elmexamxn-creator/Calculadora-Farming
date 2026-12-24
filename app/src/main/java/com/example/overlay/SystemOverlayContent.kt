@@ -1,5 +1,8 @@
 package com.example.overlay
 
+import android.annotation.SuppressLint
+import android.view.MotionEvent
+import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -13,8 +16,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,6 +75,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -83,6 +91,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -97,6 +106,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.model.UnitKey
 import com.example.ui.CalculatorUiState
@@ -108,11 +118,26 @@ import com.example.ui.theme.DmSansFontFamily
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+private const val SIZE_STEP_TAP = 0.14f
+private const val SIZE_STEP_HOLD = 0.026f
+private const val SIZE_HOLD_INITIAL_DELAY_MS = 260L
+private const val SIZE_HOLD_REPEAT_MS = 22L
 
 private enum class InlineUnitTarget {
     NONE,
     TROPAS,
+    EXTRA
+}
+
+private enum class InputFieldId {
+    NONE,
+    TROPAS,
+    DELANTERO,
+    DEFENSA,
     EXTRA
 }
 
@@ -158,6 +183,7 @@ fun SystemBubbleContent(
     }
 }
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 fun SystemCalculatorWindowContent(
     state: CalculatorUiState,
@@ -166,14 +192,19 @@ fun SystemCalculatorWindowContent(
     effectiveScale: Float,
     canShrink: Boolean,
     canEnlarge: Boolean,
+    isWindowFocusable: Boolean,
+    clearFocusNonce: Int,
+    onRequestInputFocus: () -> Unit,
+    onReleaseInputFocus: () -> Unit,
     onHeaderDragBy: (dx: Float, dy: Float) -> Unit,
     onHeaderDragEnd: () -> Unit,
     onMinimize: () -> Unit,
     onClose: () -> Unit,
-    onShrink: () -> Unit,
-    onEnlarge: () -> Unit,
+    onStepScaleBy: (Float) -> Unit,
     onToggleExpand: () -> Unit,
-    onResizeDragBy: (dx: Float, dy: Float) -> Unit,
+    onCornerResizeStart: (rawX: Float, rawY: Float) -> Unit,
+    onCornerResizeMove: (rawX: Float, rawY: Float) -> Unit,
+    onCornerResizeEnd: () -> Unit,
     onResizePinchBy: (zoomFactor: Float) -> Unit,
     onResizeEnd: () -> Unit,
     onCopyResult: (String) -> Unit
@@ -191,15 +222,27 @@ fun SystemCalculatorWindowContent(
     val maxHeightInScaledDp = (maxHeightDp.value / safeScale).dp
 
     val currentOnPinch by rememberUpdatedState(onResizePinchBy)
-    val currentOnResizeDrag by rememberUpdatedState(onResizeDragBy)
+    val currentOnCornerStart by rememberUpdatedState(onCornerResizeStart)
+    val currentOnCornerMove by rememberUpdatedState(onCornerResizeMove)
+    val currentOnCornerEnd by rememberUpdatedState(onCornerResizeEnd)
     val currentOnResizeEnd by rememberUpdatedState(onResizeEnd)
     val currentOnHeaderDrag by rememberUpdatedState(onHeaderDragBy)
     val currentOnHeaderDragEnd by rememberUpdatedState(onHeaderDragEnd)
+    val currentOnRequestFocus by rememberUpdatedState(onRequestInputFocus)
+    val currentOnReleaseFocus by rememberUpdatedState(onReleaseInputFocus)
+    val currentOnStepScaleBy by rememberUpdatedState(onStepScaleBy)
 
     CompositionLocalProvider(LocalDensity provides scaledDensity) {
         val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
         var copied by remember { mutableStateOf(false) }
         var activeUnitPicker by remember { mutableStateOf(InlineUnitTarget.NONE) }
+        var pendingFocusField by remember { mutableStateOf(InputFieldId.NONE) }
+
+        val tropasFocus = remember { FocusRequester() }
+        val delanteroFocus = remember { FocusRequester() }
+        val defensaFocus = remember { FocusRequester() }
+        val extraFocus = remember { FocusRequester() }
 
         LaunchedEffect(copied) {
             if (copied) {
@@ -208,12 +251,50 @@ fun SystemCalculatorWindowContent(
             }
         }
 
+        // Clear Compose field focus whenever an outside touch cancels typing
+        LaunchedEffect(clearFocusNonce) {
+            if (clearFocusNonce > 0) {
+                pendingFocusField = InputFieldId.NONE
+                focusManager.clearFocus(force = true)
+            }
+        }
+
+        // Once WindowManager removes FLAG_NOT_FOCUSABLE, focus the tapped input and open keyboard
+        LaunchedEffect(isWindowFocusable, pendingFocusField) {
+            if (isWindowFocusable && pendingFocusField != InputFieldId.NONE) {
+                delay(24)
+                val target = when (pendingFocusField) {
+                    InputFieldId.TROPAS -> tropasFocus
+                    InputFieldId.DELANTERO -> delanteroFocus
+                    InputFieldId.DEFENSA -> defensaFocus
+                    InputFieldId.EXTRA -> extraFocus
+                    InputFieldId.NONE -> null
+                }
+                pendingFocusField = InputFieldId.NONE
+                runCatching { target?.requestFocus() }
+                keyboardController?.show()
+            }
+        }
+
+        val requestFieldFocus: (InputFieldId) -> Unit = { fieldId ->
+            activeUnitPicker = InlineUnitTarget.NONE
+            pendingFocusField = fieldId
+            currentOnRequestFocus()
+        }
+
+        val releaseFocusAndKeyboard: () -> Unit = {
+            pendingFocusField = InputFieldId.NONE
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            currentOnReleaseFocus()
+        }
+
         val windowShape = RoundedCornerShape(10.dp)
         val horizontalPadding = 6.dp
         val fieldGap = 4.dp
 
         val triggerCalculate = {
-            focusManager.clearFocus()
+            releaseFocusAndKeyboard()
             activeUnitPicker = InlineUnitTarget.NONE
             OverlayStateStore.calculate()
         }
@@ -271,6 +352,7 @@ fun SystemCalculatorWindowContent(
                         )
                         .pointerInput(Unit) {
                             detectDragGestures(
+                                onDragStart = { releaseFocusAndKeyboard() },
                                 onDragEnd = { currentOnHeaderDragEnd() },
                                 onDragCancel = { currentOnHeaderDragEnd() }
                             ) { change, dragAmount ->
@@ -365,36 +447,51 @@ fun SystemCalculatorWindowContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            SizeStepButton(
-                                onClick = onShrink,
+                            SizeStepHoldButton(
                                 enabled = canShrink,
                                 contentDescription = stringResource(R.string.calc_cd_shrink),
                                 icon = Icons.Rounded.Remove,
-                                testTag = "overlay_shrink_button"
+                                testTag = "overlay_shrink_button",
+                                tapDelta = -SIZE_STEP_TAP,
+                                holdDelta = -SIZE_STEP_HOLD,
+                                onStepBy = { delta -> currentOnStepScaleBy(delta) },
+                                onCommit = { currentOnResizeEnd() }
                             )
-                            SizeStepButton(
-                                onClick = onEnlarge,
+                            SizeStepHoldButton(
                                 enabled = canEnlarge,
                                 contentDescription = stringResource(R.string.calc_cd_enlarge),
                                 icon = Icons.Rounded.Add,
-                                testTag = "overlay_enlarge_button"
+                                testTag = "overlay_enlarge_button",
+                                tapDelta = SIZE_STEP_TAP,
+                                holdDelta = SIZE_STEP_HOLD,
+                                onStepBy = { delta -> currentOnStepScaleBy(delta) },
+                                onCommit = { currentOnResizeEnd() }
                             )
                             CompactHeaderIconButton(
-                                onClick = onMinimize,
+                                onClick = {
+                                    releaseFocusAndKeyboard()
+                                    onMinimize()
+                                },
                                 contentDescription = stringResource(R.string.calc_cd_minimize),
                                 icon = Icons.Rounded.KeyboardArrowDown,
                                 tint = CalcColors.TextZinc400,
                                 circleBg = false
                             )
                             CompactHeaderIconButton(
-                                onClick = onClose,
+                                onClick = {
+                                    releaseFocusAndKeyboard()
+                                    onClose()
+                                },
                                 contentDescription = stringResource(R.string.calc_cd_close),
                                 icon = Icons.Rounded.Close,
                                 tint = CalcColors.TextZinc200,
                                 circleBg = true
                             )
                             CompactHeaderIconButton(
-                                onClick = onToggleExpand,
+                                onClick = {
+                                    releaseFocusAndKeyboard()
+                                    onToggleExpand()
+                                },
                                 contentDescription = stringResource(
                                     if (state.expandedWidth) {
                                         R.string.calc_cd_contract
@@ -436,9 +533,12 @@ fun SystemCalculatorWindowContent(
                             testTag = "overlay_input_tropas",
                             imeAction = ImeAction.Next,
                             onImeAction = triggerCalculate,
+                            focusRequester = tropasFocus,
+                            onRequestFocus = { requestFieldFocus(InputFieldId.TROPAS) },
                             unitValue = state.inputs.tropasUnit,
                             unitContentDescription = stringResource(R.string.calc_cd_tropas_unit),
                             onUnitClick = {
+                                releaseFocusAndKeyboard()
                                 activeUnitPicker = if (activeUnitPicker == InlineUnitTarget.TROPAS) {
                                     InlineUnitTarget.NONE
                                 } else {
@@ -457,6 +557,8 @@ fun SystemCalculatorWindowContent(
                             testTag = "overlay_input_delantero",
                             imeAction = ImeAction.Next,
                             onImeAction = triggerCalculate,
+                            focusRequester = delanteroFocus,
+                            onRequestFocus = { requestFieldFocus(InputFieldId.DELANTERO) },
                             suffixText = "%",
                             modifier = Modifier.weight(62f)
                         )
@@ -470,6 +572,8 @@ fun SystemCalculatorWindowContent(
                             testTag = "overlay_input_defensa",
                             imeAction = ImeAction.Next,
                             onImeAction = triggerCalculate,
+                            focusRequester = defensaFocus,
+                            onRequestFocus = { requestFieldFocus(InputFieldId.DEFENSA) },
                             suffixText = "%",
                             modifier = Modifier.weight(62f)
                         )
@@ -483,9 +587,12 @@ fun SystemCalculatorWindowContent(
                             testTag = "overlay_input_extra",
                             imeAction = ImeAction.Done,
                             onImeAction = triggerCalculate,
+                            focusRequester = extraFocus,
+                            onRequestFocus = { requestFieldFocus(InputFieldId.EXTRA) },
                             unitValue = state.inputs.extraUnit,
                             unitContentDescription = stringResource(R.string.calc_cd_extra_unit),
                             onUnitClick = {
+                                releaseFocusAndKeyboard()
                                 activeUnitPicker = if (activeUnitPicker == InlineUnitTarget.EXTRA) {
                                     InlineUnitTarget.NONE
                                 } else {
@@ -580,16 +687,21 @@ fun SystemCalculatorWindowContent(
                     historyOpen = state.historyOpen,
                     horizontalPadding = horizontalPadding,
                     onCopy = {
+                        releaseFocusAndKeyboard()
                         state.resultText?.let { value ->
                             onCopyResult(value)
                             copied = true
                         }
                     },
                     onClear = {
+                        releaseFocusAndKeyboard()
                         activeUnitPicker = InlineUnitTarget.NONE
                         OverlayStateStore.clear()
                     },
-                    onToggleHistory = OverlayStateStore::toggleHistory
+                    onToggleHistory = {
+                        releaseFocusAndKeyboard()
+                        OverlayStateStore.toggleHistory()
+                    }
                 )
 
                 // Expandable history drawer directly below Row 2
@@ -597,30 +709,27 @@ fun SystemCalculatorWindowContent(
                     visible = state.historyOpen,
                     history = state.history,
                     onLoadEntry = { entry ->
+                        releaseFocusAndKeyboard()
                         activeUnitPicker = InlineUnitTarget.NONE
                         OverlayStateStore.loadHistoryEntry(entry)
                     },
-                    onClearHistory = OverlayStateStore::clearHistory
+                    onClearHistory = {
+                        releaseFocusAndKeyboard()
+                        OverlayStateStore.clearHistory()
+                    }
                 )
             }
 
-            // Compact diagonal resize handle (↘) anchored in bottom-right corner
+            // Compact diagonal resize handle (↘) anchored in bottom-right corner.
+            // Touch tracking uses a native View OnTouchListener reading absolute rawX/rawY
+            // so resizing tracks the finger 1:1 with zero feedback loop or lag.
             val resizeCd = stringResource(R.string.calc_cd_resize_corner)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(20.dp)
+                    .size(22.dp)
                     .testTag("overlay_resize_corner")
-                    .semantics { contentDescription = resizeCd }
-                    .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragEnd = { currentOnResizeEnd() },
-                            onDragCancel = { currentOnResizeEnd() }
-                        ) { change, dragAmount ->
-                            change.consume()
-                            currentOnResizeDrag(dragAmount.x, dragAmount.y)
-                        }
-                    },
+                    .semantics { contentDescription = resizeCd },
                 contentAlignment = Alignment.BottomEnd
             ) {
                 Canvas(
@@ -659,20 +768,58 @@ fun SystemCalculatorWindowContent(
                     }
                     drawPath(head, color = arrowColor, style = stroke)
                 }
+
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        View(ctx).apply {
+                            setOnTouchListener { v, event ->
+                                when (event.actionMasked) {
+                                    MotionEvent.ACTION_DOWN -> {
+                                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                                        currentOnCornerStart(event.rawX, event.rawY)
+                                        true
+                                    }
+
+                                    MotionEvent.ACTION_MOVE -> {
+                                        currentOnCornerMove(event.rawX, event.rawY)
+                                        true
+                                    }
+
+                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                        currentOnCornerEnd()
+                                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                                        true
+                                    }
+
+                                    else -> false
+                                }
+                            }
+                        }
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SizeStepButton(
-    onClick: () -> Unit,
+private fun SizeStepHoldButton(
     enabled: Boolean,
     contentDescription: String,
     icon: ImageVector,
-    testTag: String
+    testTag: String,
+    tapDelta: Float,
+    holdDelta: Float,
+    onStepBy: (Float) -> Unit,
+    onCommit: () -> Unit
 ) {
     val shape = RoundedCornerShape(4.dp)
+    val scope = rememberCoroutineScope()
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnStepBy by rememberUpdatedState(onStepBy)
+    val currentOnCommit by rememberUpdatedState(onCommit)
+
     Box(
         modifier = Modifier
             .size(width = 19.dp, height = 17.dp)
@@ -685,7 +832,27 @@ private fun SizeStepButton(
             )
             .testTag(testTag)
             .semantics { this.contentDescription = contentDescription }
-            .clickable(enabled = enabled, onClick = onClick),
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    if (!currentEnabled) {
+                        waitForUpOrCancellation()
+                        return@awaitEachGesture
+                    }
+                    // Immediate noticeable ~14% step on tap down
+                    currentOnStepBy(tapDelta)
+                    val holdJob = scope.launch {
+                        delay(SIZE_HOLD_INITIAL_DELAY_MS)
+                        while (isActive && currentEnabled) {
+                            currentOnStepBy(holdDelta)
+                            delay(SIZE_HOLD_REPEAT_MS)
+                        }
+                    }
+                    waitForUpOrCancellation()
+                    holdJob.cancel()
+                    currentOnCommit()
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -750,6 +917,8 @@ private fun CompactCalcField(
     testTag: String,
     imeAction: ImeAction,
     onImeAction: () -> Unit,
+    focusRequester: FocusRequester,
+    onRequestFocus: () -> Unit,
     modifier: Modifier = Modifier,
     unitValue: UnitKey? = null,
     unitContentDescription: String = "",
@@ -760,6 +929,7 @@ private fun CompactCalcField(
     val shape = RoundedCornerShape(6.dp)
     val borderColor = if (focused) CalcColors.OrangeFocus else CalcColors.BorderInput
     val textSize = 11.5.sp
+    val currentOnRequestFocus by rememberUpdatedState(onRequestFocus)
 
     Column(
         modifier = modifier,
@@ -800,7 +970,16 @@ private fun CompactCalcField(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 4.dp, end = if (unitValue != null) 2.dp else 1.dp),
+                    .padding(start = 4.dp, end = if (unitValue != null) 2.dp else 1.dp)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            currentOnRequestFocus()
+                        }
+                    },
                 contentAlignment = Alignment.CenterEnd
             ) {
                 if (value.isEmpty()) {
@@ -839,6 +1018,7 @@ private fun CompactCalcField(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(focusRequester)
                         .testTag(testTag)
                         .onFocusChanged { focused = it.isFocused }
                 )
