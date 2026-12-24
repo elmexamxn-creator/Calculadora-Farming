@@ -78,11 +78,12 @@ const val DEFAULT_OPACITY = 0.96f
 const val MIN_OPACITY = 0.65f
 const val MAX_HISTORY_SIZE = 12
 
-const val MIN_WINDOW_SCALE = 0.72f
-const val SCALE_SMALL = 0.74f
-const val SCALE_MEDIUM = 0.88f
-const val SCALE_LARGE = 1.00f
-const val MAX_WINDOW_SCALE = 1.00f
+const val BASE_OVERLAY_WIDTH_DP = 400f
+const val MIN_WINDOW_SCALE = 0.78f
+const val SCALE_SMALL = 0.82f
+const val SCALE_MEDIUM = 1.15f
+const val SCALE_LARGE = 1.55f
+const val MAX_WINDOW_SCALE = 1.75f
 val WINDOW_SCALE_PRESETS = listOf(SCALE_SMALL, SCALE_MEDIUM, SCALE_LARGE)
 
 val EMPTY_INPUTS = CalculatorInputs(

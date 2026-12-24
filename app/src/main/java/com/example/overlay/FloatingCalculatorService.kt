@@ -30,10 +30,12 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.MainActivity
 import com.example.R
+import com.example.model.BASE_OVERLAY_WIDTH_DP
 import com.example.model.MAX_WINDOW_SCALE
 import com.example.model.MIN_WINDOW_SCALE
 import com.example.model.OverlayMode
 import com.example.model.OverlayPosition
+import com.example.model.SCALE_MEDIUM
 import com.example.ui.theme.CalcFlotanteTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +88,7 @@ class FloatingCalculatorService : Service() {
 
     private var currentX: Float = 0f
     private var currentY: Float = 0f
-    private var currentScale: Float = 0.88f
+    private var currentScale: Float = SCALE_MEDIUM
 
     override fun onCreate() {
         super.onCreate()
@@ -241,11 +243,20 @@ class FloatingCalculatorService : Service() {
                 val uiState by OverlayStateStore.uiState.collectAsState()
                 val screen = getScreenMetrics()
                 val density = resources.displayMetrics.density
-                val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
+                val baseWidthPx = computeBaseWindowWidthPx(screen, density)
                 val baseWidthDp = (baseWidthPx / density).dp
-                val maxWindowHeightDp = ((screen.height - 48f * density) / density)
-                    .coerceAtLeast(140f)
+                val maxWindowHeightDp = ((screen.height - 28f * density) / density)
+                    .coerceAtLeast(120f)
                     .dp
+                val effectiveMaxScale = computeEffectiveMaxScale(
+                    screen = screen,
+                    density = density,
+                    currentHeightPx = overlayView?.height?.toFloat() ?: 0f,
+                    referenceScale = currentScale
+                )
+                val effectiveScale = uiState.windowScale.coerceIn(MIN_WINDOW_SCALE, effectiveMaxScale)
+                val canShrink = effectiveScale > MIN_WINDOW_SCALE + 0.025f
+                val canEnlarge = effectiveScale < effectiveMaxScale - 0.025f
 
                 CalcFlotanteTheme {
                     if (uiState.mode == OverlayMode.BUBBLE) {
@@ -259,6 +270,9 @@ class FloatingCalculatorService : Service() {
                             state = uiState,
                             baseWidthDp = baseWidthDp,
                             maxHeightDp = maxWindowHeightDp,
+                            effectiveScale = effectiveScale,
+                            canShrink = canShrink,
+                            canEnlarge = canEnlarge,
                             onHeaderDragBy = { dx, dy -> dragOverlayBy(dx, dy, isBubble = false) },
                             onHeaderDragEnd = { commitOverlayPosition(isBubble = false) },
                             onMinimize = { OverlayStateStore.setMode(OverlayMode.BUBBLE) },
@@ -351,7 +365,15 @@ class FloatingCalculatorService : Service() {
         ignoreSavedPos: Boolean = false
     ) {
         val view = overlayView ?: return
-        val clampedScale = scale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
+        val screen = getScreenMetrics()
+        val density = resources.displayMetrics.density
+        val effectiveMaxScale = computeEffectiveMaxScale(
+            screen = screen,
+            density = density,
+            currentHeightPx = view.height.toFloat(),
+            referenceScale = currentScale
+        )
+        val clampedScale = scale.coerceIn(MIN_WINDOW_SCALE, effectiveMaxScale)
         val scaleChanged = abs(clampedScale - lastAppliedScale) > 0.002f
         val modeChanged = mode != lastAppliedMode
         if (!forceUpdate && !modeChanged && !scaleChanged) {
@@ -361,15 +383,13 @@ class FloatingCalculatorService : Service() {
         if (!modeChanged && !forceUpdate && !ignoreSavedPos && mode == OverlayMode.OPEN) {
             // Keep user's current position anchored and re-clamp when only scale changed
             val params = currentParams ?: createLayoutParams(mode, clampedScale)
-            val screen = getScreenMetrics()
-            val density = resources.displayMetrics.density
             val edgeMargin = 6f * density
-            val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
+            val baseWidthPx = computeBaseWindowWidthPx(screen, density)
             val newWidthPx = (baseWidthPx * clampedScale).roundToInt()
             val estHeight = if (view.height > 0) {
                 (view.height * (clampedScale / currentScale.coerceAtLeast(0.1f)))
             } else {
-                160f * density * clampedScale
+                126f * density * clampedScale
             }
             val maxX = (screen.width - newWidthPx - edgeMargin).coerceAtLeast(edgeMargin)
             val maxY = (screen.height - estHeight - edgeMargin).coerceAtLeast(edgeMargin)
@@ -439,17 +459,27 @@ class FloatingCalculatorService : Service() {
             }
         }
 
-        val clampedScale = scale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
-        val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
-        val maxWindowWidthPx = (screen.width - edgeMarginPx * 2).coerceAtLeast(240)
+        val baseWidthPx = computeBaseWindowWidthPx(screen, density)
+        val effectiveMaxScale = computeEffectiveMaxScale(
+            screen = screen,
+            density = density,
+            currentHeightPx = overlayView?.height?.toFloat() ?: 0f,
+            referenceScale = currentScale
+        )
+        val clampedScale = scale.coerceIn(MIN_WINDOW_SCALE, effectiveMaxScale)
+        val maxWindowWidthPx = computeMaxAllowedWidthPx(screen, density).roundToInt()
         val targetWidthPx = (baseWidthPx * clampedScale)
             .roundToInt()
             .coerceIn((baseWidthPx * MIN_WINDOW_SCALE).roundToInt(), maxWindowWidthPx)
         val defaultX = ((screen.width - targetWidthPx) / 2).coerceAtLeast(edgeMarginPx)
-        val defaultY = (48f * density).roundToInt()
+        val defaultY = if (screen.width > screen.height) {
+            (10f * density).roundToInt()
+        } else {
+            (48f * density).roundToInt()
+        }
         val saved = if (!ignoreSavedPos) state.windowPos else null
         val maxX = (screen.width - targetWidthPx - edgeMarginPx).coerceAtLeast(edgeMarginPx)
-        val maxY = (screen.height - (140f * density * clampedScale).roundToInt()).coerceAtLeast(edgeMarginPx)
+        val maxY = (screen.height - (120f * density * clampedScale).roundToInt()).coerceAtLeast(edgeMarginPx)
         val posX = (saved?.x?.roundToInt() ?: defaultX).coerceIn(edgeMarginPx, maxX)
         val posY = (saved?.y?.roundToInt() ?: defaultY).coerceIn(edgeMarginPx, maxY)
 
@@ -490,7 +520,7 @@ class FloatingCalculatorService : Service() {
     private fun resizeOverlayByDrag(dx: Float, dy: Float) {
         val screen = getScreenMetrics()
         val density = resources.displayMetrics.density
-        val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
+        val baseWidthPx = computeBaseWindowWidthPx(screen, density)
         val desiredWidthPx = (currentScale * baseWidthPx) + dx + (dy * 0.35f)
         applyLiveScale(desiredWidthPx / baseWidthPx, anchorCenter = false)
     }
@@ -505,16 +535,14 @@ class FloatingCalculatorService : Service() {
         val screen = getScreenMetrics()
         val density = resources.displayMetrics.density
         val edgeMargin = 6f * density
-        val baseWidthPx = computeBaseWindowWidthPx(screen.width, density)
-        val maxWindowWidthPx = (screen.width - edgeMargin * 2f).coerceAtLeast(240f)
-        val maxWidthScale = (maxWindowWidthPx / baseWidthPx).coerceAtMost(MAX_WINDOW_SCALE)
-        val currentHeightPx = if (view.height > 0) view.height.toFloat() else (160f * density * currentScale)
-        val maxHeightScale = if (currentHeightPx > 0f && currentScale > 0f) {
-            ((screen.height - edgeMargin * 2f) / currentHeightPx) * currentScale
-        } else {
-            MAX_WINDOW_SCALE
-        }
-        val effectiveMaxScale = minOf(maxWidthScale, maxHeightScale).coerceAtLeast(MIN_WINDOW_SCALE)
+        val baseWidthPx = computeBaseWindowWidthPx(screen, density)
+        val currentHeightPx = if (view.height > 0) view.height.toFloat() else (126f * density * currentScale)
+        val effectiveMaxScale = computeEffectiveMaxScale(
+            screen = screen,
+            density = density,
+            currentHeightPx = currentHeightPx,
+            referenceScale = currentScale
+        )
         val nextScale = rawScale.coerceIn(MIN_WINDOW_SCALE, effectiveMaxScale)
         if (abs(nextScale - currentScale) < 0.002f) return
 
@@ -555,10 +583,38 @@ class FloatingCalculatorService : Service() {
         }
     }
 
-    private fun computeBaseWindowWidthPx(screenWidthPx: Int, density: Float): Float {
+    private fun computeBaseWindowWidthPx(screen: ScreenMetrics, density: Float): Float {
         val edgeMarginPx = 6f * density
-        val maxWindowWidthPx = (screenWidthPx - edgeMarginPx * 2f).coerceAtLeast(240f)
-        return minOf(960f * density, maxWindowWidthPx)
+        val maxAvailablePx = (screen.width - edgeMarginPx * 2f).coerceAtLeast(220f)
+        return minOf(BASE_OVERLAY_WIDTH_DP * density, maxAvailablePx)
+    }
+
+    private fun computeMaxAllowedWidthPx(screen: ScreenMetrics, density: Float): Float {
+        val edgeMarginPx = 6f * density
+        val isLandscape = screen.width > screen.height
+        return if (isLandscape) {
+            (screen.width * 0.80f).coerceAtLeast(220f)
+        } else {
+            (screen.width - edgeMarginPx * 2f).coerceAtLeast(220f)
+        }
+    }
+
+    private fun computeEffectiveMaxScale(
+        screen: ScreenMetrics,
+        density: Float,
+        currentHeightPx: Float,
+        referenceScale: Float
+    ): Float {
+        val edgeMargin = 6f * density
+        val baseWidthPx = computeBaseWindowWidthPx(screen, density)
+        val maxWidthScale = (computeMaxAllowedWidthPx(screen, density) / baseWidthPx)
+            .coerceAtMost(MAX_WINDOW_SCALE)
+        val maxHeightScale = if (currentHeightPx > 0f && referenceScale > 0f) {
+            ((screen.height - edgeMargin * 2f) / currentHeightPx) * referenceScale
+        } else {
+            MAX_WINDOW_SCALE
+        }
+        return minOf(maxWidthScale, maxHeightScale).coerceAtLeast(MIN_WINDOW_SCALE)
     }
 
     private data class ScreenMetrics(val width: Int, val height: Int)

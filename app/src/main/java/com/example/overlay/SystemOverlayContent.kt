@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -92,14 +91,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.model.MAX_WINDOW_SCALE
-import com.example.model.MIN_WINDOW_SCALE
 import com.example.model.UnitKey
 import com.example.ui.CalculatorUiState
 import com.example.ui.components.CrossedSwordsIcon
@@ -165,6 +163,9 @@ fun SystemCalculatorWindowContent(
     state: CalculatorUiState,
     baseWidthDp: Dp,
     maxHeightDp: Dp,
+    effectiveScale: Float,
+    canShrink: Boolean,
+    canEnlarge: Boolean,
     onHeaderDragBy: (dx: Float, dy: Float) -> Unit,
     onHeaderDragEnd: () -> Unit,
     onMinimize: () -> Unit,
@@ -178,16 +179,16 @@ fun SystemCalculatorWindowContent(
     onCopyResult: (String) -> Unit
 ) {
     val baseDensity = LocalDensity.current
-    val effectiveScale = state.windowScale.coerceIn(MIN_WINDOW_SCALE, MAX_WINDOW_SCALE)
-    // Scaling LocalDensity uniformly scales every field, text, icon, padding, border, button,
-    // and touch target proportionally as crisp native vectors while preserving exact aspect ratio.
-    val scaledDensity = remember(baseDensity, effectiveScale) {
+    val safeScale = effectiveScale.coerceAtLeast(0.5f)
+    // Uniform vector scaling via LocalDensity ensures every field, digit, icon, button, padding,
+    // and border scales identically together while matching WindowManager.LayoutParams.width 1:1.
+    val scaledDensity = remember(baseDensity, safeScale) {
         Density(
-            density = baseDensity.density * effectiveScale,
+            density = baseDensity.density * safeScale,
             fontScale = baseDensity.fontScale
         )
     }
-    val maxHeightInScaledDp = (maxHeightDp.value / effectiveScale).dp
+    val maxHeightInScaledDp = (maxHeightDp.value / safeScale).dp
 
     val currentOnPinch by rememberUpdatedState(onResizePinchBy)
     val currentOnResizeDrag by rememberUpdatedState(onResizeDragBy)
@@ -207,12 +208,9 @@ fun SystemCalculatorWindowContent(
             }
         }
 
-        val isWide = baseWidthDp >= 560.dp
-        val windowShape = RoundedCornerShape(14.dp)
-        val horizontalPadding = if (isWide) 12.dp else 8.dp
-        val fieldGap = if (isWide) 8.dp else 4.dp
-        val canShrink = effectiveScale > MIN_WINDOW_SCALE + 0.025f
-        val canEnlarge = effectiveScale < MAX_WINDOW_SCALE - 0.025f
+        val windowShape = RoundedCornerShape(10.dp)
+        val horizontalPadding = 6.dp
+        val fieldGap = 4.dp
 
         val triggerCalculate = {
             focusManager.clearFocus()
@@ -226,7 +224,7 @@ fun SystemCalculatorWindowContent(
                 .heightIn(max = maxHeightInScaledDp)
                 .alpha(state.opacity)
                 .shadow(
-                    elevation = 18.dp,
+                    elevation = 14.dp,
                     shape = windowShape,
                     ambientColor = CalcColors.OrangeFocus,
                     spotColor = Color.Black
@@ -235,7 +233,7 @@ fun SystemCalculatorWindowContent(
                 .background(CalcColors.OverlayBg)
                 .border(1.dp, CalcColors.BorderAmberWindow, windowShape)
                 .testTag("system_floating_window")
-                // Two-finger pinch zoom anywhere on the overlay without interfering with 1-finger taps/drags
+                // Two-finger pinch zoom anywhere on the overlay without blocking 1-finger taps/drags
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         var wasPinching = false
@@ -262,7 +260,7 @@ fun SystemCalculatorWindowContent(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                // Ultra-compact draggable panoramic header
+                // Ultra-thin draggable header: single compact title line + tight controls
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -296,13 +294,13 @@ fun SystemCalculatorWindowContent(
                             )
                     )
 
-                    // Centered tiny drag handle pill
+                    // Tiny centered drag indicator
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 4.dp)
-                            .width(34.dp)
-                            .height(3.dp)
+                            .padding(top = 2.dp)
+                            .width(24.dp)
+                            .height(2.dp)
                             .clip(CircleShape)
                             .background(CalcColors.DragHandle)
                     )
@@ -312,9 +310,9 @@ fun SystemCalculatorWindowContent(
                             .fillMaxWidth()
                             .padding(
                                 start = horizontalPadding,
-                                end = 4.dp,
-                                top = 7.dp,
-                                bottom = 4.dp
+                                end = 3.dp,
+                                top = 4.dp,
+                                bottom = 2.dp
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -322,12 +320,12 @@ fun SystemCalculatorWindowContent(
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(if (isWide) 28.dp else 24.dp)
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .size(17.dp)
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(
                                         Brush.verticalGradient(
                                             colors = listOf(
@@ -339,7 +337,7 @@ fun SystemCalculatorWindowContent(
                                     .border(
                                         1.dp,
                                         CalcColors.BorderAmberIcon,
-                                        RoundedCornerShape(7.dp)
+                                        RoundedCornerShape(4.dp)
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -347,49 +345,26 @@ fun SystemCalculatorWindowContent(
                                     imageVector = Icons.Rounded.Calculate,
                                     contentDescription = null,
                                     tint = CalcColors.AmberGold,
-                                    modifier = Modifier.size(if (isWide) 16.dp else 14.dp)
+                                    modifier = Modifier.size(10.dp)
                                 )
                             }
 
-                            if (isWide) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.calc_title),
-                                        color = CalcColors.TextWhite,
-                                        fontFamily = OutfitFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.calc_subtitle),
-                                        color = CalcColors.TextZinc400,
-                                        fontFamily = DmSansFontFamily,
-                                        fontSize = 11.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.calc_title),
-                                    color = CalcColors.TextWhite,
-                                    fontFamily = OutfitFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.calc_title),
+                                color = CalcColors.TextWhite,
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.5.sp,
+                                lineHeight = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            // Quick step size buttons: [ − ] and [ + ] (Chica / Mediana / Grande)
                             SizeStepButton(
                                 onClick = onShrink,
                                 enabled = canShrink,
@@ -404,7 +379,6 @@ fun SystemCalculatorWindowContent(
                                 icon = Icons.Rounded.Add,
                                 testTag = "overlay_enlarge_button"
                             )
-
                             CompactHeaderIconButton(
                                 onClick = onMinimize,
                                 contentDescription = stringResource(R.string.calc_cd_minimize),
@@ -442,11 +416,11 @@ fun SystemCalculatorWindowContent(
 
                 HorizontalDivider(color = CalcColors.DividerSubtle, thickness = 1.dp)
 
-                // ROW 1: Always ONE horizontal panoramic row (4 fields + Calcular button)
+                // ROW 1: Tight horizontal inputs row with right-aligned numbers hugging unit/`%`
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = horizontalPadding, vertical = 7.dp)
+                        .padding(horizontal = horizontalPadding, vertical = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -462,7 +436,6 @@ fun SystemCalculatorWindowContent(
                             testTag = "overlay_input_tropas",
                             imeAction = ImeAction.Next,
                             onImeAction = triggerCalculate,
-                            isWide = isWide,
                             unitValue = state.inputs.tropasUnit,
                             unitContentDescription = stringResource(R.string.calc_cd_tropas_unit),
                             onUnitClick = {
@@ -472,11 +445,11 @@ fun SystemCalculatorWindowContent(
                                     InlineUnitTarget.TROPAS
                                 }
                             },
-                            modifier = Modifier.weight(if (isWide) 1.2f else 1.28f)
+                            modifier = Modifier.weight(88f)
                         )
 
                         CompactCalcField(
-                            label = if (isWide) stringResource(R.string.field_delantero) else "Del. %",
+                            label = "Del. %",
                             icon = CrossedSwordsIcon,
                             value = state.inputs.delantero,
                             onValueChange = OverlayStateStore::updateDelantero,
@@ -484,13 +457,12 @@ fun SystemCalculatorWindowContent(
                             testTag = "overlay_input_delantero",
                             imeAction = ImeAction.Next,
                             onImeAction = triggerCalculate,
-                            isWide = isWide,
                             suffixText = "%",
-                            modifier = Modifier.weight(if (isWide) 0.96f else 0.92f)
+                            modifier = Modifier.weight(62f)
                         )
 
                         CompactCalcField(
-                            label = if (isWide) stringResource(R.string.field_defensa) else "Def. %",
+                            label = "Def. %",
                             icon = Icons.Rounded.Shield,
                             value = state.inputs.defensa,
                             onValueChange = OverlayStateStore::updateDefensa,
@@ -498,9 +470,8 @@ fun SystemCalculatorWindowContent(
                             testTag = "overlay_input_defensa",
                             imeAction = ImeAction.Next,
                             onImeAction = triggerCalculate,
-                            isWide = isWide,
                             suffixText = "%",
-                            modifier = Modifier.weight(if (isWide) 0.96f else 0.92f)
+                            modifier = Modifier.weight(62f)
                         )
 
                         CompactCalcField(
@@ -512,7 +483,6 @@ fun SystemCalculatorWindowContent(
                             testTag = "overlay_input_extra",
                             imeAction = ImeAction.Done,
                             onImeAction = triggerCalculate,
-                            isWide = isWide,
                             unitValue = state.inputs.extraUnit,
                             unitContentDescription = stringResource(R.string.calc_cd_extra_unit),
                             onUnitClick = {
@@ -522,13 +492,10 @@ fun SystemCalculatorWindowContent(
                                     InlineUnitTarget.EXTRA
                                 }
                             },
-                            modifier = Modifier.weight(if (isWide) 1.15f else 1.22f)
+                            modifier = Modifier.weight(88f)
                         )
 
-                        CompactCalculateButton(
-                            isWide = isWide,
-                            onClick = triggerCalculate
-                        )
+                        CompactCalculateButton(onClick = triggerCalculate)
                     }
 
                     // Inline unit selector bar — zero child Popup windows inside SYSTEM_ALERT_WINDOW
@@ -546,37 +513,37 @@ fun SystemCalculatorWindowContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 6.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .padding(top = 4.dp)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(CalcColors.HistoryBg)
-                                .border(1.dp, CalcColors.BorderAmberDropdown, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                                .border(1.dp, CalcColors.BorderAmberDropdown, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 text = pickerLabel,
                                 color = CalcColors.TextZinc400,
                                 fontFamily = DmSansFontFamily,
-                                fontSize = 10.sp,
+                                fontSize = 9.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
-                                modifier = Modifier.padding(end = 4.dp)
+                                modifier = Modifier.padding(end = 2.dp)
                             )
                             UnitKey.entries.forEach { unit ->
                                 val selected = unit == selectedUnit
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(30.dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .height(24.dp)
+                                        .clip(RoundedCornerShape(5.dp))
                                         .background(
                                             if (selected) CalcColors.AmberPrimary else CalcColors.DropdownBottom
                                         )
                                         .border(
                                             1.dp,
                                             if (selected) CalcColors.AmberGold else CalcColors.BorderAmberDropdown,
-                                            RoundedCornerShape(6.dp)
+                                            RoundedCornerShape(5.dp)
                                         )
                                         .clickable {
                                             if (isTropas) {
@@ -592,7 +559,7 @@ fun SystemCalculatorWindowContent(
                                         text = unit.code,
                                         color = if (selected) CalcColors.TextDark else CalcColors.AmberMid,
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 12.sp,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -605,13 +572,12 @@ fun SystemCalculatorWindowContent(
 
                 HorizontalDivider(color = CalcColors.DividerSubtle, thickness = 1.dp)
 
-                // ROW 2: Always ONE inline horizontal row (Resultado left + Copiar / Limpiar / Historial right)
+                // ROW 2: Resultado tightly paired next to Copiar / Limpiar / Historial > (zero middle void)
                 CompactResultActionRow(
                     resultText = state.resultText,
                     summaryText = state.summaryText,
                     copied = copied,
                     historyOpen = state.historyOpen,
-                    isWide = isWide,
                     horizontalPadding = horizontalPadding,
                     onCopy = {
                         state.resultText?.let { value ->
@@ -638,12 +604,12 @@ fun SystemCalculatorWindowContent(
                 )
             }
 
-            // Visible diagonal resize handle (↘) anchored in the bottom-right corner
+            // Compact diagonal resize handle (↘) anchored in bottom-right corner
             val resizeCd = stringResource(R.string.calc_cd_resize_corner)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(26.dp)
+                    .size(20.dp)
                     .testTag("overlay_resize_corner")
                     .semantics { contentDescription = resizeCd }
                     .pointerInput(Unit) {
@@ -660,39 +626,36 @@ fun SystemCalculatorWindowContent(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(3.dp)
+                        .padding(2.dp)
                 ) {
                     val arrowColor = CalcColors.AmberGold.copy(alpha = 0.85f)
-                    val tickColor = CalcColors.AmberPrimary.copy(alpha = 0.45f)
+                    val tickColor = CalcColors.AmberPrimary.copy(alpha = 0.4f)
                     val w = size.width
                     val h = size.height
                     val stroke = Stroke(
-                        width = 1.6.dp.toPx(),
+                        width = 1.3.dp.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round
                     )
 
-                    // Subtle diagonal grip line behind the arrow
                     drawLine(
                         color = tickColor,
-                        start = Offset(w * 0.22f, h * 0.92f),
-                        end = Offset(w * 0.92f, h * 0.22f),
-                        strokeWidth = 1.2.dp.toPx(),
+                        start = Offset(w * 0.20f, h * 0.90f),
+                        end = Offset(w * 0.90f, h * 0.20f),
+                        strokeWidth = 1.dp.toPx(),
                         cap = StrokeCap.Round
                     )
-
-                    // Crisp ↘ corner arrow
                     drawLine(
                         color = arrowColor,
-                        start = Offset(w * 0.46f, h * 0.46f),
-                        end = Offset(w * 0.90f, h * 0.90f),
-                        strokeWidth = 1.6.dp.toPx(),
+                        start = Offset(w * 0.44f, h * 0.44f),
+                        end = Offset(w * 0.88f, h * 0.88f),
+                        strokeWidth = 1.3.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                     val head = Path().apply {
-                        moveTo(w * 0.56f, h * 0.90f)
-                        lineTo(w * 0.90f, h * 0.90f)
-                        lineTo(w * 0.90f, h * 0.56f)
+                        moveTo(w * 0.56f, h * 0.88f)
+                        lineTo(w * 0.88f, h * 0.88f)
+                        lineTo(w * 0.88f, h * 0.56f)
                     }
                     drawPath(head, color = arrowColor, style = stroke)
                 }
@@ -709,10 +672,10 @@ private fun SizeStepButton(
     icon: ImageVector,
     testTag: String
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
-            .size(width = 24.dp, height = 22.dp)
+            .size(width = 19.dp, height = 17.dp)
             .clip(shape)
             .background(if (enabled) CalcColors.DropdownBottom else Color(0x66121215))
             .border(
@@ -729,7 +692,7 @@ private fun SizeStepButton(
             imageVector = icon,
             contentDescription = null,
             tint = if (enabled) CalcColors.AmberGold else CalcColors.TextZinc600,
-            modifier = Modifier.size(13.dp)
+            modifier = Modifier.size(11.dp)
         )
     }
 }
@@ -744,7 +707,7 @@ private fun CompactHeaderIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(width = 26.dp, height = 26.dp)
+            .size(width = 19.dp, height = 18.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
@@ -753,7 +716,7 @@ private fun CompactHeaderIconButton(
         if (circleBg) {
             Box(
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(16.dp)
                     .clip(CircleShape)
                     .background(Color(0xCC27272A))
                     .border(1.dp, Color(0x993F3F46), CircleShape),
@@ -763,7 +726,7 @@ private fun CompactHeaderIconButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(12.dp)
+                    modifier = Modifier.size(10.dp)
                 )
             }
         } else {
@@ -771,7 +734,7 @@ private fun CompactHeaderIconButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(12.dp)
             )
         }
     }
@@ -787,7 +750,6 @@ private fun CompactCalcField(
     testTag: String,
     imeAction: ImeAction,
     onImeAction: () -> Unit,
-    isWide: Boolean,
     modifier: Modifier = Modifier,
     unitValue: UnitKey? = null,
     unitContentDescription: String = "",
@@ -795,32 +757,31 @@ private fun CompactCalcField(
     suffixText: String? = null
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(6.dp)
     val borderColor = if (focused) CalcColors.OrangeFocus else CalcColors.BorderInput
-    val fieldHeight = if (isWide) 42.dp else 36.dp
-    val textSize = if (isWide) 16.sp else 13.sp
+    val textSize = 11.5.sp
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = CalcColors.AmberPrimary,
-                modifier = Modifier.size(if (isWide) 13.dp else 11.dp)
+                modifier = Modifier.size(9.5.dp)
             )
             Text(
                 text = label,
                 color = CalcColors.TextZinc200,
                 fontFamily = DmSansFontFamily,
                 fontWeight = FontWeight.Medium,
-                fontSize = if (isWide) 11.sp else 10.sp,
-                lineHeight = 12.sp,
+                fontSize = 8.5.sp,
+                lineHeight = 9.5.sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -830,7 +791,7 @@ private fun CompactCalcField(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(fieldHeight)
+                .height(28.dp)
                 .clip(shape)
                 .background(CalcColors.InputBg)
                 .border(1.dp, borderColor, shape),
@@ -839,8 +800,8 @@ private fun CompactCalcField(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = if (isWide) 10.dp else 6.dp, end = 2.dp),
-                contentAlignment = Alignment.CenterStart
+                    .padding(start = 4.dp, end = if (unitValue != null) 2.dp else 1.dp),
+                contentAlignment = Alignment.CenterEnd
             ) {
                 if (value.isEmpty()) {
                     Text(
@@ -849,8 +810,10 @@ private fun CompactCalcField(
                         fontFamily = DmSansFontFamily,
                         fontSize = textSize,
                         fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 BasicTextField(
@@ -862,6 +825,7 @@ private fun CompactCalcField(
                         fontFamily = DmSansFontFamily,
                         fontSize = textSize,
                         fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.End,
                         fontFeatureSettings = "tnum"
                     ),
                     cursorBrush = SolidColor(CalcColors.AmberGold),
@@ -883,26 +847,26 @@ private fun CompactCalcField(
             if (unitValue != null && onUnitClick != null) {
                 Row(
                     modifier = Modifier
-                        .padding(end = 3.dp)
-                        .height(if (isWide) 30.dp else 26.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .padding(end = 2.dp)
+                        .height(20.dp)
+                        .clip(RoundedCornerShape(4.dp))
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(CalcColors.DropdownTop, CalcColors.DropdownBottom)
                             )
                         )
-                        .border(1.dp, CalcColors.BorderAmberDropdown, RoundedCornerShape(6.dp))
+                        .border(1.dp, CalcColors.BorderAmberDropdown, RoundedCornerShape(4.dp))
                         .semantics { contentDescription = "$unitContentDescription: ${unitValue.code}" }
                         .clickable(onClick = onUnitClick)
-                        .padding(horizontal = if (isWide) 7.dp else 4.dp),
+                        .padding(horizontal = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     Text(
                         text = unitValue.code,
                         color = CalcColors.AmberMid,
                         fontFamily = DmSansFontFamily,
-                        fontSize = if (isWide) 12.sp else 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
@@ -910,7 +874,7 @@ private fun CompactCalcField(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = null,
                         tint = CalcColors.TextZinc300,
-                        modifier = Modifier.size(if (isWide) 13.dp else 11.dp)
+                        modifier = Modifier.size(10.dp)
                     )
                 }
             } else if (suffixText != null) {
@@ -918,9 +882,9 @@ private fun CompactCalcField(
                     text = suffixText,
                     color = CalcColors.TextZinc400,
                     fontFamily = DmSansFontFamily,
-                    fontSize = if (isWide) 14.sp else 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(end = if (isWide) 9.dp else 5.dp)
+                    modifier = Modifier.padding(end = 4.dp)
                 )
             }
         }
@@ -929,15 +893,14 @@ private fun CompactCalcField(
 
 @Composable
 private fun CompactCalculateButton(
-    isWide: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(6.dp)
     val calculateCd = stringResource(R.string.action_calculate)
     Box(
         modifier = Modifier
-            .height(if (isWide) 42.dp else 36.dp)
-            .widthIn(min = if (isWide) 98.dp else 44.dp)
+            .height(28.dp)
+            .width(72.dp)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -952,30 +915,28 @@ private fun CompactCalculateButton(
             .testTag("overlay_calculate_button")
             .semantics { contentDescription = calculateCd }
             .clickable(onClick = onClick)
-            .padding(horizontal = if (isWide) 14.dp else 10.dp),
+            .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Calculate,
                 contentDescription = null,
                 tint = CalcColors.TextDark,
-                modifier = Modifier.size(if (isWide) 17.dp else 18.dp)
+                modifier = Modifier.size(13.dp)
             )
-            if (isWide) {
-                Text(
-                    text = calculateCd,
-                    color = CalcColors.TextDark,
-                    fontFamily = DmSansFontFamily,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            Text(
+                text = calculateCd,
+                color = CalcColors.TextDark,
+                fontFamily = DmSansFontFamily,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
@@ -986,7 +947,6 @@ private fun CompactResultActionRow(
     summaryText: String?,
     copied: Boolean,
     historyOpen: Boolean,
-    isWide: Boolean,
     horizontalPadding: Dp,
     onCopy: () -> Unit,
     onClear: () -> Unit,
@@ -1003,36 +963,35 @@ private fun CompactResultActionRow(
             .fillMaxWidth()
             .padding(
                 start = horizontalPadding,
-                end = horizontalPadding + 14.dp,
-                top = if (isWide) 8.dp else 6.dp,
-                bottom = if (isWide) 9.dp else 7.dp
+                end = 18.dp,
+                top = 4.dp,
+                bottom = 5.dp
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Left: Resultado + value + compact summary
+        // Left: Resultado + value + summary stacked tightly (no weight push!)
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = if (isWide) 12.dp else 6.dp)
+            modifier = Modifier.weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.BarChart,
                     contentDescription = null,
                     tint = CalcColors.AmberMid,
-                    modifier = Modifier.size(if (isWide) 13.dp else 11.dp)
+                    modifier = Modifier.size(9.dp)
                 )
                 Text(
                     text = stringResource(R.string.result_label),
                     color = CalcColors.TextZinc300,
                     fontFamily = DmSansFontFamily,
-                    fontSize = if (isWide) 11.sp else 10.sp,
+                    fontSize = 8.sp,
                     fontWeight = FontWeight.Medium,
-                    lineHeight = 11.sp,
+                    lineHeight = 9.sp,
                     maxLines = 1
                 )
             }
@@ -1041,9 +1000,9 @@ private fun CompactResultActionRow(
                 color = if (resultText != null) CalcColors.AmberGold else CalcColors.TextZinc600,
                 fontFamily = OutfitFontFamily,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = if (isWide) 30.sp else 21.sp,
-                lineHeight = if (isWide) 32.sp else 23.sp,
-                letterSpacing = (-0.5).sp,
+                fontSize = 18.sp,
+                lineHeight = 19.sp,
+                letterSpacing = (-0.4).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("overlay_result_value")
@@ -1052,29 +1011,28 @@ private fun CompactResultActionRow(
                 text = summaryText ?: stringResource(R.string.result_empty_hint),
                 color = CalcColors.TextZinc400,
                 fontFamily = DmSansFontFamily,
-                fontSize = if (isWide) 11.sp else 9.sp,
-                lineHeight = if (isWide) 13.sp else 11.sp,
+                fontSize = 7.5.sp,
+                lineHeight = 9.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
-        // Right: Copiar + Limpiar + Historial > strictly inline on ONE row
+        // Right: Copiar + Limpiar + Historial > sitting directly next to Resultado
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (isWide) 8.dp else 4.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val btnHeight = if (isWide) 36.dp else 32.dp
-            val btnFontSize = if (isWide) 12.sp else 10.sp
-            val btnIconSize = if (isWide) 15.dp else 13.dp
-            val btnPadH = if (isWide) 12.dp else 7.dp
+            val btnHeight = 24.dp
+            val btnFontSize = 9.sp
+            val btnIconSize = 11.dp
+            val btnPadH = 5.dp
 
-            // Copiar
             Surface(
                 onClick = onCopy,
                 enabled = resultText != null,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = if (resultText != null) {
                     CalcColors.CopyButtonBg
                 } else {
@@ -1088,7 +1046,7 @@ private fun CompactResultActionRow(
                 Row(
                     modifier = Modifier.padding(horizontal = btnPadH),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Icon(
                         imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
@@ -1108,10 +1066,9 @@ private fun CompactResultActionRow(
                 }
             }
 
-            // Limpiar
             Surface(
                 onClick = onClear,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = CalcColors.ClearButtonBg,
                 border = BorderStroke(1.dp, CalcColors.BorderClear),
                 modifier = Modifier
@@ -1121,7 +1078,7 @@ private fun CompactResultActionRow(
                 Row(
                     modifier = Modifier.padding(horizontal = btnPadH),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CleaningServices,
@@ -1141,16 +1098,15 @@ private fun CompactResultActionRow(
                 }
             }
 
-            // Historial >
             Row(
                 modifier = Modifier
                     .height(btnHeight)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .testTag("overlay_history_toggle_button")
                     .clickable(onClick = onToggleHistory)
-                    .padding(horizontal = if (isWide) 6.dp else 4.dp),
+                    .padding(horizontal = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Schedule,

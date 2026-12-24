@@ -35,7 +35,7 @@ class CalculatorPreferencesRepository(private val context: Context) {
         val BUBBLE_Y = floatPreferencesKey("bubble_y_v1")
         val WINDOW_X = floatPreferencesKey("window_x_v1")
         val WINDOW_Y = floatPreferencesKey("window_y_v1")
-        val WINDOW_SCALE = floatPreferencesKey("window_scale_v1")
+        val WINDOW_SCALE = floatPreferencesKey("window_scale_v2")
     }
 
     suspend fun loadHistory(): List<CalculationEntry> {
