@@ -72,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -358,7 +359,7 @@ fun SystemCalculatorWindowContent(
                 )
                 .clip(windowShape)
                 .background(CalcColors.OverlayBg)
-                .border(1.dp, CalcColors.BorderAmberWindow, windowShape)
+                .border(1.5.dp, CalcColors.BorderAmberWindow, windowShape)
                 .testTag("system_floating_window")
                 // Two-finger pinch zoom anywhere on the overlay without blocking 1-finger taps/drags
                 .pointerInput(Unit) {
@@ -448,7 +449,7 @@ fun SystemCalculatorWindowContent(
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.Start)
                         ) {
                             OverlayTabButton(
                                 label = stringResource(R.string.tab_farming),
@@ -1603,52 +1604,49 @@ private fun OverlayTabButton(
             colors = listOf(Color(0xFF141B29), Color(0xFF0E131D))
         )
     }
-    val borderColor = if (selected) CalcColors.AmberGold else Color(0xFF2A364F)
-    val contentColor = if (selected) Color.White else CalcColors.TextZinc300
+    val borderColor = if (selected) CalcColors.AmberGold else Color(0xFF2E3B55)
+    val contentColor = if (selected) Color.White else CalcColors.TextZinc200
     val iconTint = if (selected) CalcColors.AmberGold else CalcColors.TextZinc400
+    val underlineColor = CalcColors.AmberGold
 
-    Box(
+    Row(
         modifier = Modifier
-            .height(21.dp)
+            .height(22.dp)
             .clip(shape)
             .background(bgBrush)
             .border(1.dp, borderColor, shape)
+            .drawBehind {
+                if (selected) {
+                    val strokePx = 2.dp.toPx()
+                    drawRect(
+                        color = underlineColor,
+                        topLeft = Offset(0f, size.height - strokePx),
+                        size = androidx.compose.ui.geometry.Size(size.width, strokePx)
+                    )
+                }
+            }
             .testTag(testTag)
             .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.5.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.5.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(11.dp)
-            )
-            Text(
-                text = label,
-                color = contentColor,
-                fontFamily = OutfitFontFamily,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 9.5.sp,
-                lineHeight = 10.sp,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(1.8.dp)
-                    .background(CalcColors.AmberGold)
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(11.dp)
+        )
+        Text(
+            text = label,
+            color = contentColor,
+            fontFamily = OutfitFontFamily,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 9.5.sp,
+            lineHeight = 10.sp,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

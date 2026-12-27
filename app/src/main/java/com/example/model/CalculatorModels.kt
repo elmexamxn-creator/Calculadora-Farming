@@ -74,7 +74,7 @@ sealed class ValidationResult {
     data class Failure(val error: ValidationError) : ValidationResult()
 }
 
-const val DEFAULT_OPACITY = 0.96f
+const val DEFAULT_OPACITY = 1.0f
 const val MIN_OPACITY = 0.65f
 const val MAX_HISTORY_SIZE = 12
 

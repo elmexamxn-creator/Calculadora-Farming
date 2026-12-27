@@ -30,7 +30,7 @@ class CalculatorPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val HISTORY_JSON = stringPreferencesKey("history_json_v1")
-        val OPACITY = floatPreferencesKey("overlay_opacity_v1")
+        val OPACITY = floatPreferencesKey("overlay_opacity_v2")
         val BUBBLE_X = floatPreferencesKey("bubble_x_v1")
         val BUBBLE_Y = floatPreferencesKey("bubble_y_v1")
         val WINDOW_X = floatPreferencesKey("window_x_v1")

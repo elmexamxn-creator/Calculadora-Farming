@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 object CalcColors {
     val CanvasBg = Color(0xFF050608)
     val CardBg = Color(0xFF0B0C10)
-    val OverlayBg = Color(0xFF0D0D0F)
+    val OverlayBg = Color(0xFF070A12)
     val InputBg = Color(0xFF0F0F12)
     val HistoryBg = Color(0xFF111114)
     val HistoryHoverBg = Color(0xFF19191E)
@@ -35,7 +35,7 @@ object CalcColors {
     val BorderOrangeSubtle = Color(0x40F97316)
     val BorderOrangeHeader = Color(0x33F97316)
     val BorderOrangePreset = Color(0x4DF97316)
-    val BorderAmberWindow = Color(0x4DF59E0B)
+    val BorderAmberWindow = Color(0xFFF5B935)
     val BorderAmberIcon = Color(0x66F59E0B)
     val BorderAmberDropdown = Color(0x4DF59E0B)
     val BorderAmberBubble = Color(0xBFF59E0B)

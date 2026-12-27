@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -107,23 +108,23 @@ private enum class CombatUnitTarget {
 
 // Palette tuned directly to the Combate reference card design
 private object CombatPalette {
-    val AtkBorder = Color(0xFFDC2626)
-    val AtkHeaderTop = Color(0xFF991B1B)
-    val AtkHeaderBottom = Color(0xFF6B0F14)
-    val AtkBodyTop = Color(0xFF2B0A0D)
+    val AtkBorder = Color(0xFFEF4444)
+    val AtkHeaderTop = Color(0xFFB91C1C)
+    val AtkHeaderBottom = Color(0xFF7F1D1D)
+    val AtkBodyTop = Color(0xFF2D0A0E)
     val AtkBodyBottom = Color(0xFF140406)
-    val AtkInputBg = Color(0xFF420D12)
-    val AtkInputBorder = Color(0xFF991B1B)
-    val AtkInputFocus = Color(0xFFF87171)
+    val AtkInputBg = Color(0xFF470D13)
+    val AtkInputBorder = Color(0xFFB91C1C)
+    val AtkInputFocus = Color(0xFFFCA5A5)
 
     val DefBorder = Color(0xFF3B82F6)
-    val DefHeaderTop = Color(0xFF1D4ED8)
-    val DefHeaderBottom = Color(0xFF112C70)
-    val DefBodyTop = Color(0xFF0C1D3F)
-    val DefBodyBottom = Color(0xFF060D1E)
-    val DefInputBg = Color(0xFF10244E)
+    val DefHeaderTop = Color(0xFF2563EB)
+    val DefHeaderBottom = Color(0xFF1E3A8A)
+    val DefBodyTop = Color(0xFF0D2047)
+    val DefBodyBottom = Color(0xFF060E20)
+    val DefInputBg = Color(0xFF112654)
     val DefInputBorder = Color(0xFF2563EB)
-    val DefInputFocus = Color(0xFF60A5FA)
+    val DefInputFocus = Color(0xFF93C5FD)
 
     val PanelBg = Color(0xFF090D16)
     val PanelBorder = Color(0xFF25324C)
@@ -143,6 +144,18 @@ private object CombatPalette {
     val BadgePurple = Color(0xFF7C3AED)
     val BadgeSky = Color(0xFF0284C7)
     val BadgeGreen = Color(0xFF16A34A)
+}
+
+private val HexagonShape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    moveTo(w * 0.5f, 0f)
+    lineTo(w, h * 0.25f)
+    lineTo(w, h * 0.75f)
+    lineTo(w * 0.5f, h)
+    lineTo(0f, h * 0.75f)
+    lineTo(0f, h * 0.25f)
+    close()
 }
 
 data class CombatFocusRequesters(
@@ -468,7 +481,7 @@ fun CombatTabContent(
         ) {
             // Left stack: Nivel ciudad stepper + Copiar / Enviar / Limpiar
             Column(
-                modifier = Modifier.weight(1.22f),
+                modifier = Modifier.weight(1.18f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Row(
@@ -575,18 +588,14 @@ fun CombatTabContent(
                     CombatActionPill(
                         label = stringResource(R.string.action_send),
                         icon = Icons.Rounded.Send,
-                        bgColor = if (sendPickerOpen) CalcColors.AmberPrimary else Color(0xFF31220B),
-                        borderColor = if (canSend) CalcColors.BorderAmberDropdown else CalcColors.BorderZinc,
-                        iconTint = when {
-                            sendPickerOpen -> CalcColors.TextDark
-                            canSend -> CalcColors.AmberGold
-                            else -> CalcColors.TextZinc500
+                        bgColor = when {
+                            sendPickerOpen -> CalcColors.AmberLight
+                            canSend -> CalcColors.AmberPrimary
+                            else -> Color(0xFF31220B)
                         },
-                        textColor = when {
-                            sendPickerOpen -> CalcColors.TextDark
-                            canSend -> CalcColors.AmberLight
-                            else -> CalcColors.TextZinc500
-                        },
+                        borderColor = if (canSend) CalcColors.AmberLight else CalcColors.BorderZinc,
+                        iconTint = if (canSend) CalcColors.TextDark else CalcColors.TextZinc500,
+                        textColor = if (canSend) CalcColors.TextDark else CalcColors.TextZinc500,
                         enabled = canSend,
                         testTag = "combat_send_button",
                         modifier = Modifier.weight(1f),
@@ -627,12 +636,12 @@ fun CombatTabContent(
 
             Row(
                 modifier = Modifier
-                    .weight(0.96f)
-                    .height(48.dp)
+                    .weight(0.92f)
+                    .height(50.dp)
                     .clip(RoundedCornerShape(7.dp))
                     .background(Brush.horizontalGradient(listOf(winBgStart, winBgEnd)))
-                    .border(1.dp, winBorder, RoundedCornerShape(7.dp))
-                    .padding(horizontal = 5.dp)
+                    .border(1.3.dp, winBorder, RoundedCornerShape(7.dp))
+                    .padding(horizontal = 4.dp)
                     .testTag("combat_winner_card"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -691,7 +700,7 @@ fun CombatTabContent(
             // Right: Pérdidas / Permanentes / Oro table
             Column(
                 modifier = Modifier
-                    .weight(1.12f)
+                    .weight(1.20f)
                     .clip(RoundedCornerShape(7.dp))
                     .background(CombatPalette.PanelBg)
                     .border(1.dp, CombatPalette.PanelBorder, RoundedCornerShape(7.dp))
@@ -703,26 +712,28 @@ fun CombatTabContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.weight(1.25f))
+                    Box(modifier = Modifier.weight(1.18f))
                     Text(
-                        text = "ATA",
+                        text = stringResource(R.string.combat_attacker),
                         color = CombatPalette.LossAtkText,
                         fontFamily = DmSansFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 6.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 5.2.sp,
                         textAlign = TextAlign.End,
                         maxLines = 1,
-                        modifier = Modifier.weight(0.75f)
+                        softWrap = false,
+                        modifier = Modifier.weight(0.86f)
                     )
                     Text(
-                        text = "DEF",
+                        text = stringResource(R.string.combat_defender),
                         color = Color(0xFF60A5FA),
                         fontFamily = DmSansFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 6.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 5.2.sp,
                         textAlign = TextAlign.End,
                         maxLines = 1,
-                        modifier = Modifier.weight(0.75f)
+                        softWrap = false,
+                        modifier = Modifier.weight(0.86f)
                     )
                 }
                 CombatResultTableRow(
@@ -854,10 +865,10 @@ private fun CombatFieldRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(15.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(badgeColor.copy(alpha = 0.35f))
-                    .border(1.dp, badgeColor.copy(alpha = 0.85f), RoundedCornerShape(4.dp)),
+                    .size(16.dp)
+                    .clip(HexagonShape)
+                    .background(badgeColor.copy(alpha = 0.42f))
+                    .border(1.dp, badgeColor.copy(alpha = 0.95f), HexagonShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1060,7 +1071,7 @@ private fun CombatResultTableRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            modifier = Modifier.weight(1.25f),
+            modifier = Modifier.weight(1.18f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -1074,7 +1085,7 @@ private fun CombatResultTableRow(
                 text = label,
                 color = CalcColors.TextWhite,
                 fontFamily = DmSansFontFamily,
-                fontSize = 6.8.sp,
+                fontSize = 6.5.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
@@ -1086,11 +1097,11 @@ private fun CombatResultTableRow(
             color = atkColor,
             fontFamily = OutfitFontFamily,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 8.8.sp,
+            fontSize = 8.6.sp,
             textAlign = TextAlign.End,
             maxLines = 1,
             modifier = Modifier
-                .weight(0.75f)
+                .weight(0.86f)
                 .testTag("${tagPrefix}_atk")
         )
         Text(
@@ -1098,11 +1109,11 @@ private fun CombatResultTableRow(
             color = defColor,
             fontFamily = OutfitFontFamily,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 8.8.sp,
+            fontSize = 8.6.sp,
             textAlign = TextAlign.End,
             maxLines = 1,
             modifier = Modifier
-                .weight(0.75f)
+                .weight(0.86f)
                 .testTag("${tagPrefix}_def")
         )
     }
