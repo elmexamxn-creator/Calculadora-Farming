@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
@@ -61,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,6 +106,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.FirebaseSocialManager
 import com.example.model.CompanionEntry
 import com.example.model.SocialUiState
 import com.example.model.UnitKey
@@ -252,14 +255,18 @@ fun SystemCalculatorWindowContent(
         val focusManager = LocalFocusManager.current
         val keyboardController = LocalSoftwareKeyboardController.current
         var copied by remember { mutableStateOf(false) }
+        var pestanaSeleccionada by remember { mutableStateOf("Farming") }
+        val combatState by OverlayStateStore.combatState.collectAsState()
         var activeUnitPicker by remember { mutableStateOf(InlineUnitTarget.NONE) }
         var sendPickerOpen by remember { mutableStateOf(false) }
         var pendingFocusField by remember { mutableStateOf(InputFieldId.NONE) }
+        var pendingCombatFocusField by remember { mutableStateOf(CombatFieldId.NONE) }
 
         val tropasFocus = remember { FocusRequester() }
         val delanteroFocus = remember { FocusRequester() }
         val defensaFocus = remember { FocusRequester() }
         val extraFocus = remember { FocusRequester() }
+        val combatFocusRequesters = remember { CombatFocusRequesters() }
 
         LaunchedEffect(copied) {
             if (copied) {
@@ -279,12 +286,13 @@ fun SystemCalculatorWindowContent(
         LaunchedEffect(clearFocusNonce) {
             if (clearFocusNonce > 0) {
                 pendingFocusField = InputFieldId.NONE
+                pendingCombatFocusField = CombatFieldId.NONE
                 focusManager.clearFocus(force = true)
             }
         }
 
         // Once WindowManager removes FLAG_NOT_FOCUSABLE, focus the tapped input and open keyboard
-        LaunchedEffect(isWindowFocusable, pendingFocusField) {
+        LaunchedEffect(isWindowFocusable, pendingFocusField, pendingCombatFocusField) {
             if (isWindowFocusable && pendingFocusField != InputFieldId.NONE) {
                 delay(24)
                 val target = when (pendingFocusField) {
@@ -297,17 +305,31 @@ fun SystemCalculatorWindowContent(
                 pendingFocusField = InputFieldId.NONE
                 runCatching { target?.requestFocus() }
                 keyboardController?.show()
+            } else if (isWindowFocusable && pendingCombatFocusField != CombatFieldId.NONE) {
+                delay(24)
+                val target = combatFocusRequesters.get(pendingCombatFocusField)
+                pendingCombatFocusField = CombatFieldId.NONE
+                runCatching { target?.requestFocus() }
+                keyboardController?.show()
             }
         }
 
         val requestFieldFocus: (InputFieldId) -> Unit = { fieldId ->
             activeUnitPicker = InlineUnitTarget.NONE
+            pendingCombatFocusField = CombatFieldId.NONE
             pendingFocusField = fieldId
+            currentOnRequestFocus()
+        }
+
+        val requestCombatFieldFocus: (CombatFieldId) -> Unit = { fieldId ->
+            pendingFocusField = InputFieldId.NONE
+            pendingCombatFocusField = fieldId
             currentOnRequestFocus()
         }
 
         val releaseFocusAndKeyboard: () -> Unit = {
             pendingFocusField = InputFieldId.NONE
+            pendingCombatFocusField = CombatFieldId.NONE
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
             currentOnReleaseFocus()
@@ -426,44 +448,35 @@ fun SystemCalculatorWindowContent(
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(17.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                CalcColors.IconBoxTop,
-                                                CalcColors.IconBoxBottom
-                                            )
-                                        )
-                                    )
-                                    .border(
-                                        1.dp,
-                                        CalcColors.BorderAmberIcon,
-                                        RoundedCornerShape(4.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Calculate,
-                                    contentDescription = null,
-                                    tint = CalcColors.AmberGold,
-                                    modifier = Modifier.size(10.dp)
-                                )
-                            }
-
-                            Text(
-                                text = stringResource(R.string.calc_title),
-                                color = CalcColors.TextWhite,
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.5.sp,
-                                lineHeight = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            OverlayTabButton(
+                                label = stringResource(R.string.tab_farming),
+                                icon = Icons.Rounded.AccountBalance,
+                                selected = pestanaSeleccionada == "Farming",
+                                testTag = "overlay_tab_farming",
+                                onClick = {
+                                    if (pestanaSeleccionada != "Farming") {
+                                        releaseFocusAndKeyboard()
+                                        sendPickerOpen = false
+                                        activeUnitPicker = InlineUnitTarget.NONE
+                                        pestanaSeleccionada = "Farming"
+                                    }
+                                }
+                            )
+                            OverlayTabButton(
+                                label = stringResource(R.string.tab_combate),
+                                icon = CrossedSwordsIcon,
+                                selected = pestanaSeleccionada == "Combate",
+                                testTag = "overlay_tab_combate",
+                                onClick = {
+                                    if (pestanaSeleccionada != "Combate") {
+                                        releaseFocusAndKeyboard()
+                                        sendPickerOpen = false
+                                        activeUnitPicker = InlineUnitTarget.NONE
+                                        pestanaSeleccionada = "Combate"
+                                    }
+                                }
                             )
                         }
 
@@ -617,12 +630,33 @@ fun SystemCalculatorWindowContent(
                     }
                 }
 
-                // ROW 1: Tight horizontal inputs row with right-aligned numbers hugging unit/`%`
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = horizontalPadding, vertical = 4.dp)
-                ) {
+                when (pestanaSeleccionada) {
+                    "Combate" -> {
+                        CombatTabContent(
+                            state = combatState,
+                            focusRequesters = combatFocusRequesters,
+                            canSend = combatState.output.valid &&
+                                combatState.toShareableResult().isNotEmpty() &&
+                                !socialState.isSending,
+                            sendPickerOpen = sendPickerOpen,
+                            onRequestFieldFocus = requestCombatFieldFocus,
+                            onReleaseFocus = releaseFocusAndKeyboard,
+                            onCopyResult = onCopyResult,
+                            onToggleSend = { sendPickerOpen = !sendPickerOpen },
+                            onClear = {
+                                sendPickerOpen = false
+                                OverlayStateStore.clearCombat()
+                            }
+                        )
+                    }
+
+                    else -> {
+                        // ROW 1: Tight horizontal inputs row with right-aligned numbers hugging unit/`%`
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = horizontalPadding, vertical = 4.dp)
+                        ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Bottom,
@@ -816,6 +850,8 @@ fun SystemCalculatorWindowContent(
                         OverlayStateStore.toggleHistory()
                     }
                 )
+                    }
+                }
 
                 // Inline quick companion selector — zero child Popup windows inside SYSTEM_ALERT_WINDOW
                 AnimatedVisibility(
@@ -881,7 +917,14 @@ fun SystemCalculatorWindowContent(
                                     Surface(
                                         onClick = {
                                             sendPickerOpen = false
-                                            onSendToCompanion(comp)
+                                            if (pestanaSeleccionada == "Combate") {
+                                                FirebaseSocialManager.sendResultToCompanion(
+                                                    comp,
+                                                    combatState.toShareableResult()
+                                                )
+                                            } else {
+                                                onSendToCompanion(comp)
+                                            }
                                         },
                                         shape = RoundedCornerShape(5.dp),
                                         color = if (isLast) CalcColors.AmberPrimary else CalcColors.DropdownBottom,
@@ -937,9 +980,9 @@ fun SystemCalculatorWindowContent(
                     )
                 }
 
-                // Expandable history drawer directly below Row 2
+                // Expandable history drawer directly below Row 2 (Farming tab only)
                 HistoryDrawer(
-                    visible = state.historyOpen,
+                    visible = pestanaSeleccionada == "Farming" && state.historyOpen,
                     history = state.history,
                     onLoadEntry = { entry ->
                         releaseFocusAndKeyboard()
@@ -1541,3 +1584,71 @@ private fun CompactResultActionRow(
         }
     }
 }
+
+@Composable
+private fun OverlayTabButton(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
+    val bgBrush = if (selected) {
+        Brush.verticalGradient(
+            colors = listOf(Color(0xFF47300A), Color(0xFF231705))
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(Color(0xFF141B29), Color(0xFF0E131D))
+        )
+    }
+    val borderColor = if (selected) CalcColors.AmberGold else Color(0xFF2A364F)
+    val contentColor = if (selected) Color.White else CalcColors.TextZinc300
+    val iconTint = if (selected) CalcColors.AmberGold else CalcColors.TextZinc400
+
+    Box(
+        modifier = Modifier
+            .height(21.dp)
+            .clip(shape)
+            .background(bgBrush)
+            .border(1.dp, borderColor, shape)
+            .testTag(testTag)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(11.dp)
+            )
+            Text(
+                text = label,
+                color = contentColor,
+                fontFamily = OutfitFontFamily,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 9.5.sp,
+                lineHeight = 10.sp,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(1.8.dp)
+                    .background(CalcColors.AmberGold)
+            )
+        }
+    }
+}
+

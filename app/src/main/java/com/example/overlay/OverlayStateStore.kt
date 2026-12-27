@@ -3,9 +3,13 @@ package com.example.overlay
 import android.content.Context
 import com.example.data.CalculatorPreferencesRepository
 import com.example.domain.CalculatorEngine
+import com.example.domain.CombatEngine
 import com.example.model.CalculationEntry
 import com.example.model.CalculatorInputs
+import com.example.model.CombatInputs
+import com.example.model.CombatUiState
 import com.example.model.DEFAULT_OPACITY
+import com.example.model.EMPTY_COMBAT_INPUTS
 import com.example.model.EMPTY_INPUTS
 import com.example.model.EXAMPLE_INPUTS
 import com.example.model.MAX_HISTORY_SIZE
@@ -63,6 +67,15 @@ object OverlayStateStore {
         )
     )
     val uiState: StateFlow<CalculatorUiState> = _uiState.asStateFlow()
+
+    private val initialCombatInputs = CombatInputs()
+    private val _combatState = MutableStateFlow(
+        CombatUiState(
+            inputs = initialCombatInputs,
+            output = CombatEngine.calculate(initialCombatInputs)
+        )
+    )
+    val combatState: StateFlow<CombatUiState> = _combatState.asStateFlow()
 
     private val _isServiceRunning = MutableStateFlow(false)
     val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()
@@ -304,6 +317,67 @@ object OverlayStateStore {
             )
         }
         persistOverlayState()
+    }
+
+    fun updateCombatAttackerTroops(value: String) {
+        updateCombatInputs { it.copy(attackerTroops = value) }
+    }
+
+    fun updateCombatAttackerUnit(unit: UnitKey) {
+        updateCombatInputs { it.copy(attackerUnit = unit) }
+    }
+
+    fun updateCombatAttackerSurvivability(value: String) {
+        updateCombatInputs { it.copy(attackerSurvivability = value) }
+    }
+
+    fun updateCombatAttackerPercentage(value: String) {
+        updateCombatInputs { it.copy(attackerPercentage = value) }
+    }
+
+    fun updateCombatAttackerGoldPercent(value: String) {
+        updateCombatInputs { it.copy(attackerGoldPercent = value) }
+    }
+
+    fun updateCombatDefenderTroops(value: String) {
+        updateCombatInputs { it.copy(defenderTroops = value) }
+    }
+
+    fun updateCombatDefenderUnit(unit: UnitKey) {
+        updateCombatInputs { it.copy(defenderUnit = unit) }
+    }
+
+    fun updateCombatDefenderSurvivability(value: String) {
+        updateCombatInputs { it.copy(defenderSurvivability = value) }
+    }
+
+    fun updateCombatDefenderPercentage(value: String) {
+        updateCombatInputs { it.copy(defenderPercentage = value) }
+    }
+
+    fun updateCombatDefenderGoldPercent(value: String) {
+        updateCombatInputs { it.copy(defenderGoldPercent = value) }
+    }
+
+    fun stepCombatCityLevel(delta: Int) {
+        updateCombatInputs { it.copy(targetCityLevel = (it.targetCityLevel + delta).coerceAtLeast(0)) }
+    }
+
+    fun clearCombat() {
+        _combatState.value = CombatUiState(
+            inputs = EMPTY_COMBAT_INPUTS,
+            output = CombatEngine.calculate(EMPTY_COMBAT_INPUTS)
+        )
+    }
+
+    private fun updateCombatInputs(transform: (CombatInputs) -> CombatInputs) {
+        _combatState.update { state ->
+            val nextInputs = transform(state.inputs)
+            state.copy(
+                inputs = nextInputs,
+                output = CombatEngine.calculate(nextInputs)
+            )
+        }
     }
 
     private fun persistOverlayState() {

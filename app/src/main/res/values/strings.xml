@@ -110,4 +110,25 @@
     <string name="social_no_companions_overlay">Agrega un compañero en la app</string>
     <string name="social_send_to_title">Enviar a:</string>
     <string name="social_retry_auth">Reintentar</string>
+
+    <string name="tab_farming">Farming</string>
+    <string name="tab_combate">Combate</string>
+    <string name="combat_attacker">ATACANTE</string>
+    <string name="combat_defender">DEFENSOR</string>
+    <string name="combat_troops">Tropas</string>
+    <string name="combat_temerario">Temerario</string>
+    <string name="combat_valiente">Valiente</string>
+    <string name="combat_delantero">Delantero</string>
+    <string name="combat_guardian">Guardián</string>
+    <string name="combat_carronero">Carroñero</string>
+    <string name="combat_salvador">Salvador</string>
+    <string name="combat_city_level">Nivel ciudad :</string>
+    <string name="combat_winner_label">Gana</string>
+    <string name="combat_losses">Pérdidas</string>
+    <string name="combat_permanent">Permanentes</string>
+    <string name="combat_gold">Oro</string>
+    <string name="combat_cd_city_minus">Bajar nivel de ciudad</string>
+    <string name="combat_cd_city_plus">Subir nivel de ciudad</string>
+    <string name="combat_cd_atk_unit">Unidad de Atacante</string>
+    <string name="combat_cd_def_unit">Unidad de Defensor</string>
 </resources>
