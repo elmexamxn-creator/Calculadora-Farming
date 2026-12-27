@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "648592773046",
+    "firebase_url": "https://calculadora-farming-default-rtdb.firebaseio.com",
+    "project_id": "calculadora-farming",
+    "storage_bucket": "calculadora-farming.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:648592773046:android:f8eb44dc9d958386df7b17",
+        "android_client_info": {
+          "package_name": "com.aistudio.calcflotante.krtmvx"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCtfjSbyR0js_0Rxk4katqvVHh9PawC1z0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
