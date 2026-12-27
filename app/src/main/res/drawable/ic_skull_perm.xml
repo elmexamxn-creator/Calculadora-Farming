@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Crisp skull silhouette for Permanentes -->
+    <path
+        android:fillColor="#FFE2E8F0"
+        android:pathData="M12,2C7.58,2 4,5.4 4,9.6c0,2.56 1.32,4.82 3.35,6.18V19c0,0.83 0.67,1.5 1.5,1.5h0.65v1c0,0.55 0.45,1 1,1h3c0.55,0 1,-0.45 1,-1v-1h0.65c0.83,0 1.5,-0.67 1.5,-1.5v-3.22C18.68,14.42 20,12.16 20,9.6C20,5.4 16.42,2 12,2z" />
+    <!-- Eye sockets -->
+    <path
+        android:fillColor="#FF090D16"
+        android:pathData="M8.8,11.6a1.9,1.9 0 1,0 0,-3.8a1.9,1.9 0 1,0 0,3.8z" />
+    <path
+        android:fillColor="#FF090D16"
+        android:pathData="M15.2,11.6a1.9,1.9 0 1,0 0,-3.8a1.9,1.9 0 1,0 0,3.8z" />
+    <!-- Nose cavity -->
+    <path
+        android:fillColor="#FF090D16"
+        android:pathData="M12,12.6l-1.15,2h2.3z" />
+    <!-- Teeth notches -->
+    <path
+        android:fillColor="#FF090D16"
+        android:pathData="M10.1,17.2h1.1v2.6h-1.1zM12.8,17.2h1.1v2.6h-1.1z" />
+</vector>

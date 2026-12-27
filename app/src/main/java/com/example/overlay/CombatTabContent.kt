@@ -5,7 +5,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,18 +29,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Dangerous
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Shield
@@ -65,7 +61,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -233,8 +231,8 @@ fun CombatTabContent(
             ) {
                 CombatFieldRow(
                     label = stringResource(R.string.combat_troops),
-                    icon = Icons.Rounded.Groups,
-                    badgeColor = CombatPalette.BadgeBlue,
+                    iconRes = R.drawable.ic_tropas,
+                    badgeBorderColor = CombatPalette.BadgeBlue,
                     value = inputs.attackerTroops,
                     onValueChange = OverlayStateStore::updateCombatAttackerTroops,
                     bgColor = CombatPalette.AtkInputBg,
@@ -260,8 +258,8 @@ fun CombatTabContent(
                 )
                 CombatFieldRow(
                     label = stringResource(R.string.combat_temerario),
-                    icon = Icons.Rounded.FlashOn,
-                    badgeColor = CombatPalette.BadgeRose,
+                    iconRes = R.drawable.ic_temerario,
+                    badgeBorderColor = CombatPalette.BadgeRose,
                     value = inputs.attackerSurvivability,
                     onValueChange = OverlayStateStore::updateCombatAttackerSurvivability,
                     bgColor = CombatPalette.AtkInputBg,
@@ -277,8 +275,8 @@ fun CombatTabContent(
                 )
                 CombatFieldRow(
                     label = stringResource(R.string.combat_delantero),
-                    icon = CrossedSwordsIcon,
-                    badgeColor = CombatPalette.BadgeRed,
+                    iconRes = R.drawable.ic_delantero,
+                    badgeBorderColor = CombatPalette.BadgeRed,
                     value = inputs.attackerPercentage,
                     onValueChange = OverlayStateStore::updateCombatAttackerPercentage,
                     bgColor = CombatPalette.AtkInputBg,
@@ -294,8 +292,8 @@ fun CombatTabContent(
                 )
                 CombatFieldRow(
                     label = stringResource(R.string.combat_carronero),
-                    icon = Icons.Rounded.MonetizationOn,
-                    badgeColor = CombatPalette.BadgeAmber,
+                    iconRes = R.drawable.ic_carronero,
+                    badgeBorderColor = CombatPalette.BadgeAmber,
                     value = inputs.attackerGoldPercent,
                     onValueChange = OverlayStateStore::updateCombatAttackerGoldPercent,
                     bgColor = CombatPalette.AtkInputBg,
@@ -323,8 +321,8 @@ fun CombatTabContent(
             ) {
                 CombatFieldRow(
                     label = stringResource(R.string.combat_troops),
-                    icon = Icons.Rounded.Groups,
-                    badgeColor = CombatPalette.BadgeSky,
+                    iconRes = R.drawable.ic_tropas,
+                    badgeBorderColor = CombatPalette.BadgeSky,
                     value = inputs.defenderTroops,
                     onValueChange = OverlayStateStore::updateCombatDefenderTroops,
                     bgColor = CombatPalette.DefInputBg,
@@ -350,8 +348,8 @@ fun CombatTabContent(
                 )
                 CombatFieldRow(
                     label = stringResource(R.string.combat_valiente),
-                    icon = Icons.Rounded.AutoAwesome,
-                    badgeColor = CombatPalette.BadgePurple,
+                    iconRes = R.drawable.ic_valiente,
+                    badgeBorderColor = CombatPalette.BadgePurple,
                     value = inputs.defenderSurvivability,
                     onValueChange = OverlayStateStore::updateCombatDefenderSurvivability,
                     bgColor = CombatPalette.DefInputBg,
@@ -367,8 +365,8 @@ fun CombatTabContent(
                 )
                 CombatFieldRow(
                     label = stringResource(R.string.combat_guardian),
-                    icon = Icons.Rounded.Shield,
-                    badgeColor = CombatPalette.BadgeSky,
+                    iconRes = R.drawable.ic_guardian,
+                    badgeBorderColor = CombatPalette.BadgeSky,
                     value = inputs.defenderPercentage,
                     onValueChange = OverlayStateStore::updateCombatDefenderPercentage,
                     bgColor = CombatPalette.DefInputBg,
@@ -384,8 +382,8 @@ fun CombatTabContent(
                 )
                 CombatFieldRow(
                     label = stringResource(R.string.combat_salvador),
-                    icon = Icons.Rounded.MonetizationOn,
-                    badgeColor = CombatPalette.BadgeGreen,
+                    iconRes = R.drawable.ic_salvador,
+                    badgeBorderColor = CombatPalette.BadgeGreen,
                     value = inputs.defenderGoldPercent,
                     onValueChange = OverlayStateStore::updateCombatDefenderGoldPercent,
                     bgColor = CombatPalette.DefInputBg,
@@ -499,21 +497,12 @@ fun CombatTabContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(15.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x33F59E0B))
-                                .border(1.dp, CalcColors.AmberPrimary.copy(alpha = 0.6f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountBalance,
-                                contentDescription = null,
-                                tint = CalcColors.AmberGold,
-                                modifier = Modifier.size(9.dp)
-                            )
-                        }
+                        Image(
+                            painter = painterResource(R.drawable.ic_ciudad),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
                             text = stringResource(R.string.combat_city_level),
                             color = CalcColors.TextZinc200,
@@ -629,7 +618,6 @@ fun CombatTabContent(
             val winBorder = if (isAtkWin) CombatPalette.AtkBorder else CombatPalette.DefBorder
             val winBgStart = if (isAtkWin) Color(0xFF3A0E12) else Color(0xFF0E2554)
             val winBgEnd = if (isAtkWin) Color(0xFF1A0608) else Color(0xFF071128)
-            val winIcon = if (isAtkWin) CrossedSwordsIcon else Icons.Rounded.Shield
             val winText = stringResource(
                 if (isAtkWin) R.string.combat_attacker else R.string.combat_defender
             )
@@ -646,21 +634,14 @@ fun CombatTabContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(winBorder.copy(alpha = 0.25f))
-                        .border(1.dp, winBorder, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = winIcon,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(11.dp)
-                    )
-                }
+                Image(
+                    painter = painterResource(
+                        if (isAtkWin) R.drawable.ic_combate_tab else R.drawable.ic_guardian
+                    ),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(23.dp)
+                )
 
                 Column(
                     modifier = Modifier
@@ -737,7 +718,7 @@ fun CombatTabContent(
                     )
                 }
                 CombatResultTableRow(
-                    icon = CrossedSwordsIcon,
+                    iconVector = CrossedSwordsIcon,
                     iconTint = CalcColors.TextZinc200,
                     label = stringResource(R.string.combat_losses),
                     atkValue = output.attackerTroopLostText,
@@ -748,8 +729,7 @@ fun CombatTabContent(
                 )
                 HorizontalDivider(color = CombatPalette.TableDivider, thickness = 0.5.dp)
                 CombatResultTableRow(
-                    icon = Icons.Rounded.Dangerous,
-                    iconTint = CalcColors.TextZinc300,
+                    iconRes = R.drawable.ic_skull_perm,
                     label = stringResource(R.string.combat_permanent),
                     atkValue = output.attackerPermanentLostText,
                     defValue = output.defenderPermanentLostText,
@@ -759,8 +739,7 @@ fun CombatTabContent(
                 )
                 HorizontalDivider(color = CombatPalette.TableDivider, thickness = 0.5.dp)
                 CombatResultTableRow(
-                    icon = Icons.Rounded.MonetizationOn,
-                    iconTint = CalcColors.AmberGold,
+                    iconRes = R.drawable.ic_coins_gold,
                     label = stringResource(R.string.combat_gold),
                     atkValue = output.attackerGoldGainText,
                     defValue = output.defenderGoldGainText,
@@ -834,8 +813,8 @@ private fun CombatSideCard(
 @Composable
 private fun CombatFieldRow(
     label: String,
-    icon: ImageVector,
-    badgeColor: Color,
+    @DrawableRes iconRes: Int,
+    badgeBorderColor: Color,
     value: String,
     onValueChange: (String) -> Unit,
     bgColor: Color,
@@ -863,21 +842,12 @@ private fun CombatFieldRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(16.dp)
-                    .clip(HexagonShape)
-                    .background(badgeColor.copy(alpha = 0.42f))
-                    .border(1.dp, badgeColor.copy(alpha = 0.95f), HexagonShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(9.5.dp)
-                )
-            }
+            Image(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(20.dp)
+            )
             Text(
                 text = label,
                 color = CalcColors.TextWhite,
@@ -1057,14 +1027,15 @@ private fun CombatActionPill(
 
 @Composable
 private fun CombatResultTableRow(
-    icon: ImageVector,
-    iconTint: Color,
     label: String,
     atkValue: String,
     defValue: String,
     atkColor: Color,
     defColor: Color,
-    tagPrefix: String
+    tagPrefix: String,
+    iconVector: ImageVector? = null,
+    iconTint: Color = CalcColors.TextWhite,
+    @DrawableRes iconRes: Int? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1075,12 +1046,21 @@ private fun CombatResultTableRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(8.5.dp)
-            )
+            if (iconRes != null) {
+                Image(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(9.5.dp)
+                )
+            } else if (iconVector != null) {
+                Icon(
+                    imageVector = iconVector,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(8.5.dp)
+                )
+            }
             Text(
                 text = label,
                 color = CalcColors.TextWhite,

@@ -7,8 +7,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,10 +91,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -453,7 +457,7 @@ fun SystemCalculatorWindowContent(
                         ) {
                             OverlayTabButton(
                                 label = stringResource(R.string.tab_farming),
-                                icon = Icons.Rounded.AccountBalance,
+                                iconRes = R.drawable.ic_farming_tab,
                                 selected = pestanaSeleccionada == "Farming",
                                 testTag = "overlay_tab_farming",
                                 onClick = {
@@ -467,7 +471,7 @@ fun SystemCalculatorWindowContent(
                             )
                             OverlayTabButton(
                                 label = stringResource(R.string.tab_combate),
-                                icon = CrossedSwordsIcon,
+                                iconRes = R.drawable.ic_combate_tab,
                                 selected = pestanaSeleccionada == "Combate",
                                 testTag = "overlay_tab_combate",
                                 onClick = {
@@ -1589,7 +1593,7 @@ private fun CompactResultActionRow(
 @Composable
 private fun OverlayTabButton(
     label: String,
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     selected: Boolean,
     testTag: String,
     onClick: () -> Unit
@@ -1606,7 +1610,6 @@ private fun OverlayTabButton(
     }
     val borderColor = if (selected) CalcColors.AmberGold else Color(0xFF2E3B55)
     val contentColor = if (selected) Color.White else CalcColors.TextZinc200
-    val iconTint = if (selected) CalcColors.AmberGold else CalcColors.TextZinc400
     val underlineColor = CalcColors.AmberGold
 
     Row(
@@ -1631,11 +1634,11 @@ private fun OverlayTabButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.5.dp)
     ) {
-        Icon(
-            imageVector = icon,
+        Image(
+            painter = painterResource(iconRes),
             contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(11.dp)
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(14.dp)
         )
         Text(
             text = label,
