@@ -182,13 +182,24 @@ object CombatEngine {
 
             CombatOutput(
                 valid = true,
+                hasCalculation = troopsA > 0.0 || troopsD > 0.0,
                 winner = winner,
                 attackerTroopLostText = convertUnit(attackerTroopLost),
                 defenderTroopLostText = convertUnit(defenderTroopLost),
                 attackerPermanentLostText = convertUnit(attackerPermanentLost),
                 defenderPermanentLostText = convertUnit(defenderPermanentLost),
                 attackerGoldGainText = convertUnit(attackerGoldGain),
-                defenderGoldGainText = convertUnit(defenderGoldGain)
+                defenderGoldGainText = convertUnit(defenderGoldGain),
+                attackerTroopsRaw = troopsA,
+                defenderTroopsRaw = troopsD,
+                attackerTroopLostRaw = attackerTroopLost,
+                defenderTroopLostRaw = defenderTroopLost,
+                attackerPermanentLostRaw = attackerPermanentLost,
+                defenderPermanentLostRaw = defenderPermanentLost,
+                attackerGoldGainRaw = attackerGoldGain,
+                defenderGoldGainRaw = defenderGoldGain,
+                attackerPercentageInternal = attackerPercentage,
+                defenderPercentageInternal = defenderPercentage
             )
         } catch (_: Exception) {
             invalidOutput

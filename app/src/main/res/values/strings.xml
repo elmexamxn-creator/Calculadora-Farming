@@ -124,11 +124,12 @@
     <string name="combat_salvador">Salvador</string>
     <string name="combat_city_level">Nivel ciudad :</string>
     <string name="combat_winner_label">Gana</string>
-    <string name="combat_losses">Pérdidas</string>
+    <string name="combat_action_update">Actualizar</string>
+    <string name="combat_details_title">Detalles de batalla</string>
     <string name="combat_permanent">Permanentes</string>
-    <string name="combat_gold">Oro</string>
     <string name="combat_cd_city_minus">Bajar nivel de ciudad</string>
     <string name="combat_cd_city_plus">Subir nivel de ciudad</string>
+    <string name="combat_cd_city_input">Nivel de ciudad editable</string>
     <string name="combat_cd_atk_unit">Unidad de Atacante</string>
     <string name="combat_cd_def_unit">Unidad de Defensor</string>
 </resources>

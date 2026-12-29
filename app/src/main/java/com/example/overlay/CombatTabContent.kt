@@ -1,11 +1,11 @@
 package com.example.overlay
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,25 +16,24 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Shield
@@ -67,10 +66,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,6 +79,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.CombatUiState
 import com.example.model.FightWinner
+import com.example.model.MAX_COMBAT_CITY_LEVEL
+import com.example.model.MIN_COMBAT_CITY_LEVEL
 import com.example.model.UnitKey
 import com.example.ui.components.CrossedSwordsIcon
 import com.example.ui.theme.CalcColors
@@ -95,7 +98,8 @@ enum class CombatFieldId {
     DEF_TROOPS,
     DEF_SURV,
     DEF_PCT,
-    DEF_GOLD
+    DEF_GOLD,
+    CITY_LEVEL
 }
 
 private enum class CombatUnitTarget {
@@ -104,7 +108,7 @@ private enum class CombatUnitTarget {
     DEFENDER
 }
 
-// Palette tuned directly to the Combate reference card design
+// Palette tuned directly to the Combate reference layout
 private object CombatPalette {
     val AtkBorder = Color(0xFFEF4444)
     val AtkHeaderTop = Color(0xFFB91C1C)
@@ -124,36 +128,32 @@ private object CombatPalette {
     val DefInputBorder = Color(0xFF2563EB)
     val DefInputFocus = Color(0xFF93C5FD)
 
-    val PanelBg = Color(0xFF090D16)
-    val PanelBorder = Color(0xFF25324C)
-    val TableDivider = Color(0xFF1E293B)
+    val PanelBg = Color(0xFF09101E)
+    val PanelBorder = Color(0xFF253756)
 
-    val LossAtkText = Color(0xFFF87171)
-    val LossDefText = Color(0xFFA78BFA)
-    val PermAtkText = Color(0xFFEF4444)
-    val PermDefText = Color(0xFFFB7185)
-    val GoldAtkText = Color(0xFFFBBF24)
-    val GoldDefText = Color(0xFF34D399)
+    val CityInputBg = Color(0xFF050A14)
+    val CityInputBorder = Color(0xFF3B5175)
+    val CityInputFocus = Color(0xFF60A5FA)
 
-    val BadgeBlue = Color(0xFF2563EB)
-    val BadgeRose = Color(0xFFDB2777)
-    val BadgeRed = Color(0xFFDC2626)
-    val BadgeAmber = Color(0xFFD97706)
-    val BadgePurple = Color(0xFF7C3AED)
-    val BadgeSky = Color(0xFF0284C7)
-    val BadgeGreen = Color(0xFF16A34A)
-}
+    val UpdateBg = Color(0xFF121B2E)
+    val UpdateBorder = Color(0xFF94A3B8)
 
-private val HexagonShape = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    moveTo(w * 0.5f, 0f)
-    lineTo(w, h * 0.25f)
-    lineTo(w, h * 0.75f)
-    lineTo(w * 0.5f, h)
-    lineTo(0f, h * 0.75f)
-    lineTo(0f, h * 0.25f)
-    close()
+    val ReportTopBg = Color(0xFF0E1D39)
+    val ReportBodyTop = Color(0xFF0B162C)
+    val ReportBodyBottom = Color(0xFF060D1C)
+    val ReportBorder = Color(0xFF253A5E)
+    val ReportGoldLine = Color(0xFFEAB308)
+    val ReportDivider = Color(0xFF1E3254)
+    val ReportAtkHeaderBgTop = Color(0xFF250B11)
+    val ReportAtkHeaderBgBottom = Color(0xFF18080D)
+    val ReportDefHeaderBgTop = Color(0xFF0C2046)
+    val ReportDefHeaderBgBottom = Color(0xFF081632)
+
+    val ReportAtkTitle = Color(0xFFEF4444)
+    val ReportDefTitle = Color(0xFF60A5FA)
+    val ReportPermText = Color(0xFFEF4444)
+    val ReportAtkGoldText = Color(0xFFFBBF24)
+    val ReportDefGreenText = Color(0xFF22C55E)
 }
 
 data class CombatFocusRequesters(
@@ -164,7 +164,8 @@ data class CombatFocusRequesters(
     val defTroops: FocusRequester = FocusRequester(),
     val defSurv: FocusRequester = FocusRequester(),
     val defPct: FocusRequester = FocusRequester(),
-    val defGold: FocusRequester = FocusRequester()
+    val defGold: FocusRequester = FocusRequester(),
+    val cityLevel: FocusRequester = FocusRequester()
 ) {
     fun get(id: CombatFieldId): FocusRequester? = when (id) {
         CombatFieldId.ATK_TROOPS -> atkTroops
@@ -175,6 +176,7 @@ data class CombatFocusRequesters(
         CombatFieldId.DEF_SURV -> defSurv
         CombatFieldId.DEF_PCT -> defPct
         CombatFieldId.DEF_GOLD -> defGold
+        CombatFieldId.CITY_LEVEL -> cityLevel
         CombatFieldId.NONE -> null
     }
 }
@@ -187,23 +189,67 @@ fun CombatTabContent(
     sendPickerOpen: Boolean,
     onRequestFieldFocus: (CombatFieldId) -> Unit,
     onReleaseFocus: () -> Unit,
-    onCopyResult: (String) -> Unit,
+    onUpdateFromResult: () -> Unit,
     onToggleSend: () -> Unit,
     onClear: () -> Unit
 ) {
-    var copied by remember { mutableStateOf(false) }
     var activeUnitPicker by remember { mutableStateOf(CombatUnitTarget.NONE) }
-
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1600)
-            copied = false
-        }
-    }
 
     val inputs = state.inputs
     val output = state.output
     val horizontalPadding = 6.dp
+
+    // Editable Nivel ciudad local field state (supports empty while typing & select-all on focus)
+    var cityFieldValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = inputs.targetCityLevel.toString(),
+                selection = TextRange(inputs.targetCityLevel.toString().length)
+            )
+        )
+    }
+    var cityFocused by remember { mutableStateOf(false) }
+    var selectAllCityOnFocus by remember { mutableStateOf(false) }
+
+    // Keep local text synced with external state updates (- / + / Limpiar) when not actively editing
+    LaunchedEffect(inputs.targetCityLevel, cityFocused) {
+        if (!cityFocused) {
+            val expected = inputs.targetCityLevel.toString()
+            if (cityFieldValue.text != expected) {
+                cityFieldValue = TextFieldValue(
+                    text = expected,
+                    selection = TextRange(expected.length)
+                )
+            }
+        }
+    }
+
+    // Defer select-all slightly so the initial pointer-up inside BasicTextField does not clear selection
+    LaunchedEffect(selectAllCityOnFocus) {
+        if (selectAllCityOnFocus) {
+            delay(35)
+            val currentText = cityFieldValue.text
+            cityFieldValue = cityFieldValue.copy(selection = TextRange(0, currentText.length))
+            selectAllCityOnFocus = false
+        }
+    }
+
+    fun commitCityLevel() {
+        val trimmed = cityFieldValue.text.trim()
+        val parsed = trimmed.toIntOrNull()
+        val resolved = if (parsed != null) {
+            val clamped = parsed.coerceIn(MIN_COMBAT_CITY_LEVEL, MAX_COMBAT_CITY_LEVEL)
+            OverlayStateStore.setCombatCityLevel(clamped)
+            clamped
+        } else {
+            inputs.targetCityLevel.coerceIn(MIN_COMBAT_CITY_LEVEL, MAX_COMBAT_CITY_LEVEL)
+        }
+        val resolvedText = resolved.toString()
+        cityFieldValue = TextFieldValue(
+            text = resolvedText,
+            selection = TextRange(resolvedText.length)
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -212,7 +258,7 @@ fun CombatTabContent(
             .testTag("combat_tab_content"),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        // Side-by-side ATACANTE (crimson) & DEFENSOR (royal blue) cards
+        // 1. Side-by-side ATACANTE (crimson) & DEFENSOR (royal blue) cards
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -232,7 +278,6 @@ fun CombatTabContent(
                 CombatFieldRow(
                     label = stringResource(R.string.combat_troops),
                     iconRes = R.drawable.ic_tropas,
-                    badgeBorderColor = CombatPalette.BadgeBlue,
                     value = inputs.attackerTroops,
                     onValueChange = OverlayStateStore::updateCombatAttackerTroops,
                     bgColor = CombatPalette.AtkInputBg,
@@ -248,6 +293,7 @@ fun CombatTabContent(
                     unitValue = inputs.attackerUnit,
                     unitCd = stringResource(R.string.combat_cd_atk_unit),
                     onUnitClick = {
+                        commitCityLevel()
                         onReleaseFocus()
                         activeUnitPicker = if (activeUnitPicker == CombatUnitTarget.ATTACKER) {
                             CombatUnitTarget.NONE
@@ -259,7 +305,6 @@ fun CombatTabContent(
                 CombatFieldRow(
                     label = stringResource(R.string.combat_temerario),
                     iconRes = R.drawable.ic_temerario,
-                    badgeBorderColor = CombatPalette.BadgeRose,
                     value = inputs.attackerSurvivability,
                     onValueChange = OverlayStateStore::updateCombatAttackerSurvivability,
                     bgColor = CombatPalette.AtkInputBg,
@@ -276,7 +321,6 @@ fun CombatTabContent(
                 CombatFieldRow(
                     label = stringResource(R.string.combat_delantero),
                     iconRes = R.drawable.ic_delantero,
-                    badgeBorderColor = CombatPalette.BadgeRed,
                     value = inputs.attackerPercentage,
                     onValueChange = OverlayStateStore::updateCombatAttackerPercentage,
                     bgColor = CombatPalette.AtkInputBg,
@@ -293,7 +337,6 @@ fun CombatTabContent(
                 CombatFieldRow(
                     label = stringResource(R.string.combat_carronero),
                     iconRes = R.drawable.ic_carronero,
-                    badgeBorderColor = CombatPalette.BadgeAmber,
                     value = inputs.attackerGoldPercent,
                     onValueChange = OverlayStateStore::updateCombatAttackerGoldPercent,
                     bgColor = CombatPalette.AtkInputBg,
@@ -322,7 +365,6 @@ fun CombatTabContent(
                 CombatFieldRow(
                     label = stringResource(R.string.combat_troops),
                     iconRes = R.drawable.ic_tropas,
-                    badgeBorderColor = CombatPalette.BadgeSky,
                     value = inputs.defenderTroops,
                     onValueChange = OverlayStateStore::updateCombatDefenderTroops,
                     bgColor = CombatPalette.DefInputBg,
@@ -338,6 +380,7 @@ fun CombatTabContent(
                     unitValue = inputs.defenderUnit,
                     unitCd = stringResource(R.string.combat_cd_def_unit),
                     onUnitClick = {
+                        commitCityLevel()
                         onReleaseFocus()
                         activeUnitPicker = if (activeUnitPicker == CombatUnitTarget.DEFENDER) {
                             CombatUnitTarget.NONE
@@ -349,7 +392,6 @@ fun CombatTabContent(
                 CombatFieldRow(
                     label = stringResource(R.string.combat_valiente),
                     iconRes = R.drawable.ic_valiente,
-                    badgeBorderColor = CombatPalette.BadgePurple,
                     value = inputs.defenderSurvivability,
                     onValueChange = OverlayStateStore::updateCombatDefenderSurvivability,
                     bgColor = CombatPalette.DefInputBg,
@@ -366,7 +408,6 @@ fun CombatTabContent(
                 CombatFieldRow(
                     label = stringResource(R.string.combat_guardian),
                     iconRes = R.drawable.ic_guardian,
-                    badgeBorderColor = CombatPalette.BadgeSky,
                     value = inputs.defenderPercentage,
                     onValueChange = OverlayStateStore::updateCombatDefenderPercentage,
                     bgColor = CombatPalette.DefInputBg,
@@ -383,7 +424,6 @@ fun CombatTabContent(
                 CombatFieldRow(
                     label = stringResource(R.string.combat_salvador),
                     iconRes = R.drawable.ic_salvador,
-                    badgeBorderColor = CombatPalette.BadgeGreen,
                     value = inputs.defenderGoldPercent,
                     onValueChange = OverlayStateStore::updateCombatDefenderGoldPercent,
                     bgColor = CombatPalette.DefInputBg,
@@ -468,168 +508,244 @@ fun CombatTabContent(
             }
         }
 
-        // Bottom control bar + Gana card + Pérdidas/Permanentes/Oro table
-        // Right padding = 18.dp keeps the bottom-right ↘ resize handle clear of table digits.
+        // 2. Single full-width action row:
+        //    Nivel ciudad (- [input] +) | Actualizar | Enviar | Limpiar | Gana DEFENSOR/ATACANTE
+        val currentOnRequestCityFocus by rememberUpdatedState {
+            activeUnitPicker = CombatUnitTarget.NONE
+            onRequestFieldFocus(CombatFieldId.CITY_LEVEL)
+        }
+        val isAtkWin = output.winner == FightWinner.ATTACKER
+        val winBorder = if (isAtkWin) CombatPalette.AtkBorder else CombatPalette.DefBorder
+        val winBgStart = if (isAtkWin) Color(0xFF3A0E12) else Color(0xFF0E2554)
+        val winBgEnd = if (isAtkWin) Color(0xFF1A0608) else Color(0xFF071128)
+        val winText = stringResource(
+            if (isAtkWin) R.string.combat_attacker else R.string.combat_defender
+        )
+        val winnerLabel = stringResource(R.string.combat_winner_label)
+        val cityInputCd = stringResource(R.string.combat_cd_city_input)
+        val canUpdate = output.valid && output.hasCalculation
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = horizontalPadding, end = 18.dp),
+                .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.5.dp)
         ) {
-            // Left stack: Nivel ciudad stepper + Copiar / Enviar / Limpiar
-            Column(
-                modifier = Modifier.weight(1.18f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+            // (a) Nivel ciudad pill with −, editable input, and +
+            Row(
+                modifier = Modifier
+                    .weight(1.30f)
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(CombatPalette.PanelBg)
+                    .border(1.dp, CombatPalette.PanelBorder, RoundedCornerShape(7.dp))
+                    .padding(horizontal = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(25.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(CombatPalette.PanelBg)
-                        .border(1.dp, CombatPalette.PanelBorder, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_ciudad),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.combat_city_level),
-                            color = CalcColors.TextZinc200,
-                            fontFamily = DmSansFontFamily,
-                            fontSize = 7.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        CityStepButton(
-                            icon = Icons.Rounded.Remove,
-                            enabled = inputs.targetCityLevel > 0,
-                            contentDescription = stringResource(R.string.combat_cd_city_minus),
-                            testTag = "combat_city_minus",
-                            onClick = {
-                                onReleaseFocus()
-                                OverlayStateStore.stepCombatCityLevel(-1)
-                            }
-                        )
-                        Text(
-                            text = inputs.targetCityLevel.toString(),
-                            color = CalcColors.TextWhite,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .width(18.dp)
-                                .testTag("combat_city_level_value")
-                        )
-                        CityStepButton(
-                            icon = Icons.Rounded.Add,
-                            enabled = true,
-                            contentDescription = stringResource(R.string.combat_cd_city_plus),
-                            testTag = "combat_city_plus",
-                            onClick = {
-                                onReleaseFocus()
-                                OverlayStateStore.stepCombatCityLevel(1)
-                            }
-                        )
-                    }
+                    Image(
+                        painter = painterResource(R.drawable.ic_ciudad),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.combat_city_level),
+                        color = CalcColors.TextZinc200,
+                        fontFamily = DmSansFontFamily,
+                        fontSize = 6.6.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
 
-                // Action buttons row: Copiar / Enviar / Limpiar
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.5.dp)
                 ) {
-                    CombatActionPill(
-                        label = stringResource(if (copied) R.string.action_copied else R.string.action_copy),
-                        icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                        bgColor = CalcColors.CopyButtonBg,
-                        borderColor = CalcColors.BorderCopy,
-                        iconTint = if (copied) CalcColors.AmberGold else CalcColors.TextZinc200,
-                        textColor = CalcColors.TextWhite,
-                        enabled = output.valid,
-                        testTag = "combat_copy_button",
-                        modifier = Modifier.weight(1f),
+                    CityStepButton(
+                        icon = Icons.Rounded.Remove,
+                        enabled = inputs.targetCityLevel > MIN_COMBAT_CITY_LEVEL,
+                        contentDescription = stringResource(R.string.combat_cd_city_minus),
+                        testTag = "combat_city_minus",
                         onClick = {
+                            if (cityFocused) commitCityLevel()
                             onReleaseFocus()
-                            onCopyResult(state.toClipboardText())
-                            copied = true
+                            OverlayStateStore.stepCombatCityLevel(-1)
                         }
                     )
-                    CombatActionPill(
-                        label = stringResource(R.string.action_send),
-                        icon = Icons.Rounded.Send,
-                        bgColor = when {
-                            sendPickerOpen -> CalcColors.AmberLight
-                            canSend -> CalcColors.AmberPrimary
-                            else -> Color(0xFF31220B)
-                        },
-                        borderColor = if (canSend) CalcColors.AmberLight else CalcColors.BorderZinc,
-                        iconTint = if (canSend) CalcColors.TextDark else CalcColors.TextZinc500,
-                        textColor = if (canSend) CalcColors.TextDark else CalcColors.TextZinc500,
-                        enabled = canSend,
-                        testTag = "combat_send_button",
-                        modifier = Modifier.weight(1f),
+                    Box(
+                        modifier = Modifier
+                            .width(22.dp)
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(CombatPalette.CityInputBg)
+                            .border(
+                                1.dp,
+                                if (cityFocused) CombatPalette.CityInputFocus else CombatPalette.CityInputBorder,
+                                RoundedCornerShape(4.dp)
+                            )
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(
+                                        requireUnconsumed = false,
+                                        pass = PointerEventPass.Initial
+                                    )
+                                    currentOnRequestCityFocus()
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BasicTextField(
+                            value = cityFieldValue,
+                            onValueChange = { incoming ->
+                                val digits = incoming.text.filter(Char::isDigit).take(4)
+                                cityFieldValue = incoming.copy(
+                                    text = digits,
+                                    selection = TextRange(
+                                        incoming.selection.start.coerceIn(0, digits.length),
+                                        incoming.selection.end.coerceIn(0, digits.length)
+                                    )
+                                )
+                            },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = CalcColors.TextWhite,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            cursorBrush = SolidColor(CombatPalette.CityInputFocus),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    commitCityLevel()
+                                    onReleaseFocus()
+                                },
+                                onGo = {
+                                    commitCityLevel()
+                                    onReleaseFocus()
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequesters.cityLevel)
+                                .semantics { contentDescription = cityInputCd }
+                                .testTag("combat_city_level_value")
+                                .onFocusChanged { stateFocus ->
+                                    val gained = stateFocus.isFocused && !cityFocused
+                                    val lost = !stateFocus.isFocused && cityFocused
+                                    cityFocused = stateFocus.isFocused
+                                    if (gained) {
+                                        selectAllCityOnFocus = true
+                                    } else if (lost) {
+                                        selectAllCityOnFocus = false
+                                        commitCityLevel()
+                                    }
+                                }
+                        )
+                    }
+                    CityStepButton(
+                        icon = Icons.Rounded.Add,
+                        enabled = inputs.targetCityLevel < MAX_COMBAT_CITY_LEVEL,
+                        contentDescription = stringResource(R.string.combat_cd_city_plus),
+                        testTag = "combat_city_plus",
                         onClick = {
+                            if (cityFocused) commitCityLevel()
                             onReleaseFocus()
-                            activeUnitPicker = CombatUnitTarget.NONE
-                            onToggleSend()
-                        }
-                    )
-                    CombatActionPill(
-                        label = stringResource(R.string.action_clear),
-                        icon = Icons.Rounded.CleaningServices,
-                        bgColor = CalcColors.ClearButtonBg,
-                        borderColor = CalcColors.BorderClear,
-                        iconTint = CalcColors.ClearIcon,
-                        textColor = CalcColors.ClearText,
-                        enabled = true,
-                        testTag = "combat_clear_button",
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onReleaseFocus()
-                            activeUnitPicker = CombatUnitTarget.NONE
-                            onClear()
+                            OverlayStateStore.stepCombatCityLevel(1)
                         }
                     )
                 }
             }
 
-            // Middle: Gana ATACANTE / DEFENSOR banner with trophy
-            val isAtkWin = output.winner == FightWinner.ATTACKER
-            val winBorder = if (isAtkWin) CombatPalette.AtkBorder else CombatPalette.DefBorder
-            val winBgStart = if (isAtkWin) Color(0xFF3A0E12) else Color(0xFF0E2554)
-            val winBgEnd = if (isAtkWin) Color(0xFF1A0608) else Color(0xFF071128)
-            val winText = stringResource(
-                if (isAtkWin) R.string.combat_attacker else R.string.combat_defender
+            // (b) Actualizar (replaces Copiar)
+            CombatActionPill(
+                label = stringResource(R.string.combat_action_update),
+                icon = Icons.Rounded.Refresh,
+                bgColor = CombatPalette.UpdateBg,
+                borderColor = if (canUpdate) CombatPalette.UpdateBorder else CombatPalette.PanelBorder,
+                iconTint = if (canUpdate) Color.White else CalcColors.TextZinc500,
+                textColor = if (canUpdate) Color.White else CalcColors.TextZinc500,
+                enabled = canUpdate,
+                fontSize = 6.5f,
+                iconSize = 10f,
+                testTag = "combat_update_button",
+                modifier = Modifier.weight(0.61f),
+                onClick = {
+                    if (cityFocused) commitCityLevel()
+                    onReleaseFocus()
+                    activeUnitPicker = CombatUnitTarget.NONE
+                    onUpdateFromResult()
+                }
             )
 
+            // (c) Enviar
+            CombatActionPill(
+                label = stringResource(R.string.action_send),
+                icon = Icons.Rounded.Send,
+                bgColor = when {
+                    sendPickerOpen -> CalcColors.AmberLight
+                    canSend -> CalcColors.AmberPrimary
+                    else -> Color(0xFF31220B)
+                },
+                borderColor = if (canSend) CalcColors.AmberLight else CalcColors.BorderZinc,
+                iconTint = if (canSend) CalcColors.TextDark else CalcColors.TextZinc500,
+                textColor = if (canSend) CalcColors.TextDark else CalcColors.TextZinc500,
+                enabled = canSend,
+                fontSize = 6.8f,
+                iconSize = 9.5f,
+                testTag = "combat_send_button",
+                modifier = Modifier.weight(0.49f),
+                onClick = {
+                    if (cityFocused) commitCityLevel()
+                    onReleaseFocus()
+                    activeUnitPicker = CombatUnitTarget.NONE
+                    onToggleSend()
+                }
+            )
+
+            // (d) Limpiar
+            CombatActionPill(
+                label = stringResource(R.string.action_clear),
+                icon = Icons.Rounded.CleaningServices,
+                bgColor = CalcColors.ClearButtonBg,
+                borderColor = CalcColors.BorderClear,
+                iconTint = CalcColors.ClearIcon,
+                textColor = CalcColors.ClearText,
+                enabled = true,
+                fontSize = 6.6f,
+                iconSize = 9.5f,
+                testTag = "combat_clear_button",
+                modifier = Modifier.weight(0.51f),
+                onClick = {
+                    onReleaseFocus()
+                    activeUnitPicker = CombatUnitTarget.NONE
+                    onClear()
+                }
+            )
+
+            // (e) Gana DEFENSOR / ATACANTE card with full unclipped label and trophy
             Row(
                 modifier = Modifier
-                    .weight(0.92f)
-                    .height(50.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .weight(0.98f)
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(Brush.horizontalGradient(listOf(winBgStart, winBgEnd)))
-                    .border(1.3.dp, winBorder, RoundedCornerShape(7.dp))
+                    .border(1.3.dp, winBorder, RoundedCornerShape(8.dp))
                     .padding(horizontal = 4.dp)
+                    .semantics { contentDescription = "$winnerLabel $winText" }
                     .testTag("combat_winner_card"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -640,31 +756,34 @@ fun CombatTabContent(
                     ),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(23.dp)
+                    modifier = Modifier.size(18.dp)
                 )
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(horizontal = 1.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = stringResource(R.string.combat_winner_label),
+                        text = winnerLabel,
                         color = CalcColors.TextZinc200,
                         fontFamily = DmSansFontFamily,
-                        fontSize = 7.5.sp,
-                        lineHeight = 8.sp,
-                        maxLines = 1
+                        fontSize = 6.8.sp,
+                        lineHeight = 7.5.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Text(
                         text = winText,
                         color = Color.White,
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 10.sp,
-                        lineHeight = 11.5.sp,
+                        fontSize = 8.4.sp,
+                        lineHeight = 9.5.sp,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Clip,
                         modifier = Modifier.testTag("combat_winner_text")
                     )
@@ -674,79 +793,232 @@ fun CombatTabContent(
                     imageVector = Icons.Rounded.EmojiEvents,
                     contentDescription = null,
                     tint = CalcColors.AmberGold,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+        }
+
+        // 3. Full-width Detalles de batalla report card
+        //    Right value column keeps 18.dp end padding so the bottom-right ↘ resize handle never overlaps numbers.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding)
+                .clip(RoundedCornerShape(8.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(CombatPalette.ReportBodyTop, CombatPalette.ReportBodyBottom)
+                    )
+                )
+                .border(1.dp, CombatPalette.ReportBorder, RoundedCornerShape(8.dp))
+                .testTag("combat_battle_details_card")
+        ) {
+            // Navy header strip with thin golden lines flanking bold white title
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(17.dp)
+                    .background(CombatPalette.ReportTopBg)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    CombatPalette.ReportGoldLine.copy(alpha = 0.25f),
+                                    CombatPalette.ReportGoldLine
+                                )
+                            )
+                        )
+                )
+                Text(
+                    text = stringResource(R.string.combat_details_title),
+                    color = Color.White,
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.2.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    CombatPalette.ReportGoldLine,
+                                    CombatPalette.ReportGoldLine.copy(alpha = 0.25f)
+                                )
+                            )
+                        )
                 )
             }
 
-            // Right: Pérdidas / Permanentes / Oro table
-            Column(
+            HorizontalDivider(color = CombatPalette.ReportDivider, thickness = 0.6.dp)
+
+            // Two equal columns separated by a vertical divider
+            Row(
                 modifier = Modifier
-                    .weight(1.20f)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(CombatPalette.PanelBg)
-                    .border(1.dp, CombatPalette.PanelBorder, RoundedCornerShape(7.dp))
-                    .padding(horizontal = 4.dp, vertical = 3.dp),
-                verticalArrangement = Arrangement.spacedBy(1.5.dp)
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
             ) {
-                // Header row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.weight(1.18f))
-                    Text(
-                        text = stringResource(R.string.combat_attacker),
-                        color = CombatPalette.LossAtkText,
-                        fontFamily = DmSansFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 5.2.sp,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.weight(0.86f)
+                // Left column: ATACANTE
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(17.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        CombatPalette.ReportAtkHeaderBgTop,
+                                        CombatPalette.ReportAtkHeaderBgBottom
+                                    )
+                                )
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = CrossedSwordsIcon,
+                            contentDescription = null,
+                            tint = CombatPalette.ReportAtkTitle,
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Box(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = stringResource(R.string.combat_attacker),
+                            color = CombatPalette.ReportAtkTitle,
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 8.4.sp,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    HorizontalDivider(color = CombatPalette.ReportDivider, thickness = 0.6.dp)
+                    BattleDetailRow(
+                        iconRes = R.drawable.ic_temerario,
+                        label = stringResource(R.string.combat_temerario),
+                        value = output.attackerTroopLostText,
+                        valueColor = Color.White,
+                        endPaddingDp = 8f,
+                        valueTestTag = "combat_loss_atk"
                     )
-                    Text(
-                        text = stringResource(R.string.combat_defender),
-                        color = Color(0xFF60A5FA),
-                        fontFamily = DmSansFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 5.2.sp,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.weight(0.86f)
+                    HorizontalDivider(
+                        color = CombatPalette.ReportDivider.copy(alpha = 0.6f),
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                    BattleDetailRow(
+                        iconRes = R.drawable.ic_skull_perm,
+                        label = stringResource(R.string.combat_permanent),
+                        value = output.attackerPermanentLostText,
+                        valueColor = CombatPalette.ReportPermText,
+                        endPaddingDp = 8f,
+                        valueTestTag = "combat_perm_atk"
+                    )
+                    HorizontalDivider(
+                        color = CombatPalette.ReportDivider.copy(alpha = 0.6f),
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                    BattleDetailRow(
+                        iconRes = R.drawable.ic_carronero,
+                        label = stringResource(R.string.combat_carronero),
+                        value = output.attackerGoldGainText,
+                        valueColor = CombatPalette.ReportAtkGoldText,
+                        endPaddingDp = 8f,
+                        valueTestTag = "combat_gold_atk"
                     )
                 }
-                CombatResultTableRow(
-                    iconVector = CrossedSwordsIcon,
-                    iconTint = CalcColors.TextZinc200,
-                    label = stringResource(R.string.combat_losses),
-                    atkValue = output.attackerTroopLostText,
-                    defValue = output.defenderTroopLostText,
-                    atkColor = CombatPalette.LossAtkText,
-                    defColor = CombatPalette.LossDefText,
-                    tagPrefix = "combat_loss"
+
+                // Vertical divider between ATACANTE and DEFENSOR
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(CombatPalette.ReportDivider)
                 )
-                HorizontalDivider(color = CombatPalette.TableDivider, thickness = 0.5.dp)
-                CombatResultTableRow(
-                    iconRes = R.drawable.ic_skull_perm,
-                    label = stringResource(R.string.combat_permanent),
-                    atkValue = output.attackerPermanentLostText,
-                    defValue = output.defenderPermanentLostText,
-                    atkColor = CombatPalette.PermAtkText,
-                    defColor = CombatPalette.PermDefText,
-                    tagPrefix = "combat_perm"
-                )
-                HorizontalDivider(color = CombatPalette.TableDivider, thickness = 0.5.dp)
-                CombatResultTableRow(
-                    iconRes = R.drawable.ic_coins_gold,
-                    label = stringResource(R.string.combat_gold),
-                    atkValue = output.attackerGoldGainText,
-                    defValue = output.defenderGoldGainText,
-                    atkColor = CombatPalette.GoldAtkText,
-                    defColor = CombatPalette.GoldDefText,
-                    tagPrefix = "combat_gold"
-                )
+
+                // Right column: DEFENSOR (extra end padding clears the bottom-right ↘ handle)
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(17.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        CombatPalette.ReportDefHeaderBgTop,
+                                        CombatPalette.ReportDefHeaderBgBottom
+                                    )
+                                )
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_guardian),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Box(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = stringResource(R.string.combat_defender),
+                            color = CombatPalette.ReportDefTitle,
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 8.4.sp,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    HorizontalDivider(color = CombatPalette.ReportDivider, thickness = 0.6.dp)
+                    BattleDetailRow(
+                        iconRes = R.drawable.ic_valiente,
+                        label = stringResource(R.string.combat_valiente),
+                        value = output.defenderTroopLostText,
+                        valueColor = Color.White,
+                        endPaddingDp = 18f,
+                        valueTestTag = "combat_loss_def"
+                    )
+                    HorizontalDivider(
+                        color = CombatPalette.ReportDivider.copy(alpha = 0.6f),
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(start = 6.dp, end = 16.dp)
+                    )
+                    BattleDetailRow(
+                        iconRes = R.drawable.ic_skull_perm,
+                        label = stringResource(R.string.combat_permanent),
+                        value = output.defenderPermanentLostText,
+                        valueColor = CombatPalette.ReportPermText,
+                        endPaddingDp = 18f,
+                        valueTestTag = "combat_perm_def"
+                    )
+                    HorizontalDivider(
+                        color = CombatPalette.ReportDivider.copy(alpha = 0.6f),
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(start = 6.dp, end = 16.dp)
+                    )
+                    BattleDetailRow(
+                        iconRes = R.drawable.ic_salvador,
+                        label = stringResource(R.string.combat_salvador),
+                        value = output.defenderGoldGainText,
+                        valueColor = CombatPalette.ReportDefGreenText,
+                        endPaddingDp = 18f,
+                        valueTestTag = "combat_gold_def"
+                    )
+                }
             }
         }
     }
@@ -771,7 +1043,6 @@ private fun CombatSideCard(
             .background(Brush.verticalGradient(listOf(bodyTop, bodyBottom)))
             .border(1.2.dp, borderColor, shape)
     ) {
-        // Colored title banner
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -814,7 +1085,6 @@ private fun CombatSideCard(
 private fun CombatFieldRow(
     label: String,
     @DrawableRes iconRes: Int,
-    badgeBorderColor: Color,
     value: String,
     onValueChange: (String) -> Unit,
     bgColor: Color,
@@ -902,14 +1172,41 @@ private fun CombatFieldRow(
                         imeAction = ImeAction.Done
                     ),
                     keyboardActions = KeyboardActions(
-                        onDone = { onDone() },
-                        onGo = { onDone() }
+                        onDone = {
+                            if (value.isBlank()) onValueChange("0")
+                            onDone()
+                        },
+                        onGo = {
+                            if (value.isBlank()) onValueChange("0")
+                            onDone()
+                        }
                     ),
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.Center) {
+                            if (value.isEmpty()) {
+                                Text(
+                                    text = "0",
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontFamily = OutfitFontFamily,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
                         .testTag(testTag)
-                        .onFocusChanged { focused = it.isFocused }
+                        .onFocusChanged { focusState ->
+                            val lostFocus = focused && !focusState.isFocused
+                            focused = focusState.isFocused
+                            if (lostFocus && value.isBlank()) {
+                                onValueChange("0")
+                            }
+                        }
                 )
             }
 
@@ -954,12 +1251,12 @@ private fun CityStepButton(
     val shape = RoundedCornerShape(4.dp)
     Box(
         modifier = Modifier
-            .size(16.dp)
+            .size(14.dp)
             .clip(shape)
-            .background(if (enabled) Color(0xFF1A2438) else Color(0xFF0E131E))
+            .background(if (enabled) Color(0xFF1A263D) else Color(0xFF0E131E))
             .border(
                 1.dp,
-                if (enabled) CombatPalette.PanelBorder else Color(0xFF182032),
+                if (enabled) CombatPalette.CityInputBorder else Color(0xFF182032),
                 shape
             )
             .testTag(testTag)
@@ -971,7 +1268,7 @@ private fun CityStepButton(
             imageVector = icon,
             contentDescription = null,
             tint = if (enabled) CalcColors.TextWhite else CalcColors.TextZinc600,
-            modifier = Modifier.size(10.dp)
+            modifier = Modifier.size(9.5.dp)
         )
     }
 }
@@ -985,6 +1282,8 @@ private fun CombatActionPill(
     iconTint: Color,
     textColor: Color,
     enabled: Boolean,
+    fontSize: Float,
+    iconSize: Float,
     testTag: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -992,11 +1291,11 @@ private fun CombatActionPill(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(5.dp),
+        shape = RoundedCornerShape(7.dp),
         color = if (enabled) bgColor else bgColor.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .height(20.dp)
+            .height(27.dp)
             .testTag(testTag)
     ) {
         Row(
@@ -1008,14 +1307,14 @@ private fun CombatActionPill(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(8.5.dp)
+                modifier = Modifier.size(iconSize.dp)
             )
-            Box(modifier = Modifier.width(1.5.dp))
+            Box(modifier = Modifier.width(2.dp))
             Text(
                 text = label,
                 color = textColor,
                 fontFamily = DmSansFontFamily,
-                fontSize = 6.8.sp,
+                fontSize = fontSize.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 softWrap = false,
@@ -1026,75 +1325,54 @@ private fun CombatActionPill(
 }
 
 @Composable
-private fun CombatResultTableRow(
+private fun BattleDetailRow(
+    @DrawableRes iconRes: Int,
     label: String,
-    atkValue: String,
-    defValue: String,
-    atkColor: Color,
-    defColor: Color,
-    tagPrefix: String,
-    iconVector: ImageVector? = null,
-    iconTint: Color = CalcColors.TextWhite,
-    @DrawableRes iconRes: Int? = null
+    value: String,
+    valueColor: Color,
+    endPaddingDp: Float,
+    valueTestTag: String
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(20.dp)
+            .padding(start = 7.dp, end = endPaddingDp.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
-            modifier = Modifier.weight(1.18f),
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (iconRes != null) {
-                Image(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(9.5.dp)
-                )
-            } else if (iconVector != null) {
-                Icon(
-                    imageVector = iconVector,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(8.5.dp)
-                )
-            }
+            Image(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(15.dp)
+            )
             Text(
                 text = label,
-                color = CalcColors.TextWhite,
+                color = CalcColors.TextZinc100,
                 fontFamily = DmSansFontFamily,
-                fontSize = 6.5.sp,
+                fontSize = 8.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Clip
             )
         }
         Text(
-            text = atkValue,
-            color = atkColor,
+            text = value,
+            color = valueColor,
             fontFamily = OutfitFontFamily,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 8.6.sp,
+            fontSize = 11.sp,
             textAlign = TextAlign.End,
             maxLines = 1,
-            modifier = Modifier
-                .weight(0.86f)
-                .testTag("${tagPrefix}_atk")
-        )
-        Text(
-            text = defValue,
-            color = defColor,
-            fontFamily = OutfitFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 8.6.sp,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier
-                .weight(0.86f)
-                .testTag("${tagPrefix}_def")
+            softWrap = false,
+            modifier = Modifier.testTag(valueTestTag)
         )
     }
 }

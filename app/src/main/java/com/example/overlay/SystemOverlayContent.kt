@@ -646,7 +646,10 @@ fun SystemCalculatorWindowContent(
                             sendPickerOpen = sendPickerOpen,
                             onRequestFieldFocus = requestCombatFieldFocus,
                             onReleaseFocus = releaseFocusAndKeyboard,
-                            onCopyResult = onCopyResult,
+                            onUpdateFromResult = {
+                                sendPickerOpen = false
+                                OverlayStateStore.applyCombatUpdate()
+                            },
                             onToggleSend = { sendPickerOpen = !sendPickerOpen },
                             onClear = {
                                 sendPickerOpen = false

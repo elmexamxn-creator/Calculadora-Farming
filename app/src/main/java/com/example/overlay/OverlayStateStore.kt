@@ -13,7 +13,9 @@ import com.example.model.EMPTY_COMBAT_INPUTS
 import com.example.model.EMPTY_INPUTS
 import com.example.model.EXAMPLE_INPUTS
 import com.example.model.MAX_HISTORY_SIZE
+import com.example.model.MAX_COMBAT_CITY_LEVEL
 import com.example.model.MAX_WINDOW_SCALE
+import com.example.model.MIN_COMBAT_CITY_LEVEL
 import com.example.model.MIN_OPACITY
 import com.example.model.MIN_WINDOW_SCALE
 import com.example.model.OverlayMode
@@ -360,13 +362,54 @@ object OverlayStateStore {
     }
 
     fun stepCombatCityLevel(delta: Int) {
-        updateCombatInputs { it.copy(targetCityLevel = (it.targetCityLevel + delta).coerceAtLeast(0)) }
+        updateCombatInputs {
+            it.copy(
+                targetCityLevel = (it.targetCityLevel + delta)
+                    .coerceIn(MIN_COMBAT_CITY_LEVEL, MAX_COMBAT_CITY_LEVEL)
+            )
+        }
+    }
+
+    fun setCombatCityLevel(level: Int) {
+        updateCombatInputs {
+            it.copy(targetCityLevel = level.coerceIn(MIN_COMBAT_CITY_LEVEL, MAX_COMBAT_CITY_LEVEL))
+        }
+    }
+
+    /**
+     * Reuses internal battle result variables (remaining surviving values) to populate
+     * Temerario/Valiente, Delantero/Guardián, and Carroñero/Salvador without touching
+     * Tropas or Nivel ciudad, then recalculates the report automatically.
+     */
+    fun applyCombatUpdate() {
+        val current = _combatState.value
+        val output = current.output
+        if (!output.valid || !output.hasCalculation) return
+
+        val remainingAttacker = (output.attackerTroopsRaw - output.attackerTroopLostRaw).coerceAtLeast(0.0)
+        val remainingDefender = (output.defenderTroopsRaw - output.defenderTroopLostRaw).coerceAtLeast(0.0)
+
+        fun formatWhole(value: Double): String =
+            kotlin.math.floor(value).coerceAtLeast(0.0).toLong().toString()
+
+        val nextInputs = current.inputs.copy(
+            attackerSurvivability = formatWhole(remainingAttacker),
+            attackerPercentage = output.attackerPercentageInternal.coerceAtLeast(0).toString(),
+            attackerGoldPercent = formatWhole(output.attackerGoldGainRaw),
+            defenderSurvivability = formatWhole(remainingDefender),
+            defenderPercentage = output.defenderPercentageInternal.coerceAtLeast(0).toString(),
+            defenderGoldPercent = formatWhole(output.defenderGoldGainRaw)
+        )
+        _combatState.value = CombatUiState(
+            inputs = nextInputs,
+            output = CombatEngine.calculate(nextInputs)
+        )
     }
 
     fun clearCombat() {
         _combatState.value = CombatUiState(
             inputs = EMPTY_COMBAT_INPUTS,
-            output = CombatEngine.calculate(EMPTY_COMBAT_INPUTS)
+            output = CombatEngine.calculate(EMPTY_COMBAT_INPUTS).copy(hasCalculation = false)
         )
     }
 
