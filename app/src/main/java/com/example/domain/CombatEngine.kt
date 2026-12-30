@@ -17,14 +17,14 @@ object CombatEngine {
 
     private fun jsRound(value: Double): Double = floor(value + 0.5)
 
-    private fun parseJsFloatOrZero(raw: String): Double {
+    internal fun parseJsFloatOrZero(raw: String): Double {
         val cleaned = raw.trim().replace(',', '.')
         if (cleaned.isEmpty()) return 0.0
         val parsed = cleaned.toDoubleOrNull() ?: return 0.0
         return if (parsed.isFinite()) parsed else 0.0
     }
 
-    private fun parseJsIntOrZero(raw: String): Int {
+    internal fun parseJsIntOrZero(raw: String): Int {
         val cleaned = raw.trim()
         if (cleaned.isEmpty()) return 0
         // Mirror JS parseInt(str, 10) || 0 which stops at non-digits after leading sign/digits

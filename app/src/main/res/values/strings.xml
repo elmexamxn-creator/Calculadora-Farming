@@ -132,4 +132,7 @@
     <string name="combat_cd_city_input">Nivel de ciudad editable</string>
     <string name="combat_cd_atk_unit">Unidad de Atacante</string>
     <string name="combat_cd_def_unit">Unidad de Defensor</string>
+    <string name="combat_report_title">Informe completo del cálculo</string>
+    <string name="combat_report_close">Cerrar</string>
+    <string name="combat_report_cd_close">Cerrar informe completo del cálculo</string>
 </resources>

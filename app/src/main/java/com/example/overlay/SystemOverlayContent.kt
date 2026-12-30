@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.FirebaseSocialManager
+import com.example.domain.CombatReportBuilder
 import com.example.model.CompanionEntry
 import com.example.model.SocialUiState
 import com.example.model.UnitKey
@@ -264,6 +265,7 @@ fun SystemCalculatorWindowContent(
         val combatState by OverlayStateStore.combatState.collectAsState()
         var activeUnitPicker by remember { mutableStateOf(InlineUnitTarget.NONE) }
         var sendPickerOpen by remember { mutableStateOf(false) }
+        var combatReportOpen by remember { mutableStateOf(false) }
         var pendingFocusField by remember { mutableStateOf(InputFieldId.NONE) }
         var pendingCombatFocusField by remember { mutableStateOf(CombatFieldId.NONE) }
 
@@ -464,6 +466,7 @@ fun SystemCalculatorWindowContent(
                                     if (pestanaSeleccionada != "Farming") {
                                         releaseFocusAndKeyboard()
                                         sendPickerOpen = false
+                                        combatReportOpen = false
                                         activeUnitPicker = InlineUnitTarget.NONE
                                         pestanaSeleccionada = "Farming"
                                     }
@@ -647,12 +650,18 @@ fun SystemCalculatorWindowContent(
                             onRequestFieldFocus = requestCombatFieldFocus,
                             onReleaseFocus = releaseFocusAndKeyboard,
                             onUpdateFromResult = {
-                                sendPickerOpen = false
-                                OverlayStateStore.applyCombatUpdate()
+                                if (combatState.output.valid && combatState.output.hasCalculation) {
+                                    sendPickerOpen = false
+                                    combatReportOpen = true
+                                }
                             },
-                            onToggleSend = { sendPickerOpen = !sendPickerOpen },
+                            onToggleSend = {
+                                combatReportOpen = false
+                                sendPickerOpen = !sendPickerOpen
+                            },
                             onClear = {
                                 sendPickerOpen = false
+                                combatReportOpen = false
                                 OverlayStateStore.clearCombat()
                             }
                         )
@@ -1002,6 +1011,25 @@ fun SystemCalculatorWindowContent(
                         OverlayStateStore.clearHistory()
                     }
                 )
+            }
+
+            // Full calculation report modal over the Combate tab (no resize/deformation)
+            if (combatReportOpen && pestanaSeleccionada == "Combate") {
+                val combatReport = remember(combatState.inputs, combatState.output) {
+                    CombatReportBuilder.build(combatState.inputs, combatState.output)
+                }
+                LaunchedEffect(combatReport) {
+                    if (combatReport == null) {
+                        combatReportOpen = false
+                    }
+                }
+                if (combatReport != null) {
+                    CombatReportDialogOverlay(
+                        report = combatReport,
+                        onClose = { combatReportOpen = false },
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
             }
 
             // Visual diagonal resize indicator (↘).
